@@ -25,16 +25,16 @@ mod tests {
 
   use super::extensions;
 
-  /// Complete result of constructing the local extension registry.
-  type Registry = template_stask::Result<CommandSet<ControlFlow<ParseReport>>>;
+  /// Complete native extension registration result retained by assertions.
+  type Registration = template_stask::Result<CommandSet<ControlFlow<ParseReport>>>;
 
   #[test]
-  fn extension_registry_exposes_only_the_local_x_router() -> Result<(), Box<PredicateFailure<Registry>>> {
+  fn extension_registry_exposes_only_the_local_x_router() -> Result<(), PredicateFailure<Registration>> {
     ensure_that(
       extensions::commands(),
-      "the consumer runner must expose only the local x extension surface",
-      |registry| {
-        registry.as_ref().is_ok_and(|command_set| {
+      "the local extension registry must build and expose only the local x extension surface",
+      |registration| {
+        registration.as_ref().is_ok_and(|command_set| {
           let descriptors = command_set.descriptors();
           descriptors.len() == 1
             && descriptors
@@ -44,6 +44,5 @@ mod tests {
       },
     )
     .map(drop)
-    .map_err(Box::new)
   }
 }

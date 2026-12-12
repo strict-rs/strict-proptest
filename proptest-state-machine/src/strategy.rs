@@ -622,19 +622,18 @@ impl<
   /// which may not be acceptable by the pre-conditions, instead of its
   /// acceptable value.
   fn get_included_acceptable_transitions(&self, ix: Option<usize>) -> Option<Vec<Transition>> {
-    self.acceptable_transitions
-            .iter()
-            .enumerate()
-            // Filter out deleted transitions
-            .filter(|&(this_ix, _)| self.included_transitions.test(this_ix))
-            // Map the indices to the values
-            .map(|(this_ix, entry)| match ix {
-                Some(target_ix) if this_ix == target_ix => {
-                    self.current_transition(target_ix)
-                }
-                _ => Some(entry.1.clone()),
-            })
-            .collect()
+    self
+      .acceptable_transitions
+      .iter()
+      .enumerate()
+      // Filter out deleted transitions
+      .filter(|&(this_ix, _)| self.included_transitions.test(this_ix))
+      // Map the indices to the values
+      .map(|(this_ix, entry)| match ix {
+        Some(target_ix) if this_ix == target_ix => self.current_transition(target_ix),
+        _ => Some(entry.1.clone()),
+      })
+      .collect()
   }
 
   /// Find if the initial state is still shrinkable or if any of the

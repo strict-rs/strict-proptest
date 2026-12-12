@@ -19,8 +19,10 @@ cov/
 # Rustfmt backup
 **/*.bk
 
-# Intentionally do not lock
+# Track the product and runner lockfiles separately.
 Cargo.lock
+!/Cargo.lock
+!/stask/Cargo.lock
 
 # Artifacts
 *.core

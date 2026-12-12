@@ -1,5 +1,6 @@
 [package]
 name = "proptest-macro"
+publish = ["strict"]
 description = "Procedural macros for the proptest crate"
 version.workspace = true
 authors.workspace = true

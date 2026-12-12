@@ -225,9 +225,9 @@ fn parse_accumulate(ctx: Ctx<'_>, attrs: &[Attribute]) -> ParseAcc {
     if is_proptest_attr(attr) {
       // Flatten attributes so we deal with them uniformly.
       state = extract_modifiers(ctx, attr)
-                .into_iter()
-                // Accumulate attributes into a form for final processing.
-                .fold(state, |acc, meta| dispatch_attribute(ctx, acc, meta));
+        .into_iter()
+        // Accumulate attributes into a form for final processing.
+        .fold(state, |acc, meta| dispatch_attribute(ctx, acc, meta));
     }
   }
 
@@ -401,14 +401,14 @@ fn parse_weight(ctx: Ctx<'_>, acc: &mut ParseAcc, meta: &Meta) {
 
   // Convert to a weight if possible:
   let weight = normalize_meta(meta.clone())
-        .and_then(extract_lit)
-        .and_then(extract_expr)
-        // Evaluate the expression into a constant:
-        .as_ref()
-        .and_then(interp::eval_expr)
-        // Ensure the weight fits within an `u32` as proptest requires that:
-        .filter(|&weight| weight <= u128::from(u32::MAX))
-        .and_then(|weight| u32::try_from(weight).ok());
+    .and_then(extract_lit)
+    .and_then(extract_expr)
+    // Evaluate the expression into a constant:
+    .as_ref()
+    .and_then(interp::eval_expr)
+    // Ensure the weight fits within an `u32` as proptest requires that:
+    .filter(|&weight| weight <= u128::from(u32::MAX))
+    .and_then(|weight| u32::try_from(weight).ok());
 
   if let matched_weight @ Some(_) = weight {
     acc.weight = matched_weight;

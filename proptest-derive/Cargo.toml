@@ -1,5 +1,6 @@
 [package]
 name = "proptest-derive"
+publish = ["strict"]
 version.workspace = true
 authors = ["Mazdak Farrokhzad <twingoow@gmail.com>", "Takumi Shimada <hello@takumi.earth>"]
 license.workspace = true
