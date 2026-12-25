@@ -13,12 +13,71 @@ use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 struct CargoArtifacts {
-    deps_dir: PathBuf,
-    fingerprint_dir: PathBuf,
+    layout: CargoLayout,
+    dependency_dirs: Vec<PathBuf>,
     current_fingerprint: CargoFingerprint,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum CargoLayout {
+    Shared(PathBuf),
+    Isolated(PathBuf),
+}
+
+impl CargoLayout {
+    fn from_executable(exe: &Path) -> Option<Self> {
+        let output = exe.parent()?;
+        if output.file_name()? == "deps" {
+            return Some(Self::Shared(output.parent()?.to_owned()));
+        }
+        let unit = output.parent()?;
+        let package = unit.parent()?;
+        let build = package.parent()?;
+        let hash =
+            artifact_hash(exe, "compiletest-", env::consts::EXE_EXTENSION)?;
+        (output.file_name()? == "out"
+            && unit.file_name()? == hash
+            && package.file_name()? == env!("CARGO_PKG_NAME")
+            && build.file_name()? == "build")
+            .then(|| Self::Isolated(build.to_owned()))
+    }
+
+    fn fingerprint(&self, package: &str, hash: &str, target: &str) -> PathBuf {
+        match self {
+            Self::Shared(profile) => profile
+                .join(".fingerprint")
+                .join(format!("{package}-{hash}")),
+            Self::Isolated(build) => {
+                build.join(package).join(hash).join("fingerprint")
+            }
+        }
+        .join(target)
+    }
+
+    fn dependency_dirs(&self) -> Vec<PathBuf> {
+        let build = match self {
+            Self::Shared(profile) => return vec![profile.join("deps")],
+            Self::Isolated(build) => build,
+        };
+        let mut dirs = Vec::new();
+        for package in entries(build).filter(|path| path.is_dir()) {
+            dirs.extend(
+                entries(&package)
+                    .map(|unit| unit.join("out"))
+                    .filter(|out| out.is_dir()),
+            );
+        }
+        dirs.sort();
+        dirs
+    }
+}
+
+fn entries(dir: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    fs::read_dir(dir)
+        .unwrap_or_else(|err| panic!("cannot read {}: {err}", dir.display()))
+        .map(|entry| entry.expect("Cargo build artifact").path())
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -26,6 +85,7 @@ struct CargoFingerprint {
     rustc: u64,
     config: u64,
     features: BTreeSet<String>,
+    dependencies: Vec<(u64, String, bool, u64)>,
 }
 
 impl CargoFingerprint {
@@ -35,7 +95,19 @@ impl CargoFingerprint {
             rustc: json_u64(&json, "rustc"),
             config: json_u64(&json, "config"),
             features: parse_feature_set(json_str(&json, "features")),
+            dependencies: serde_json::from_value(json["deps"].clone())
+                .expect("Cargo fingerprint dependencies"),
         }
+    }
+
+    fn dependency_fingerprint(&self, library: &str) -> Option<String> {
+        self.dependencies
+            .iter()
+            .find_map(|(_, name, _, fingerprint)| {
+                // Cargo writes the dependency fingerprint as little-endian hex.
+                (name == library)
+                    .then(|| format!("{:016x}", fingerprint.swap_bytes()))
+            })
     }
 
     fn matches_current_build(
@@ -54,14 +126,8 @@ impl CargoFingerprint {
 impl CargoArtifacts {
     fn current() -> Self {
         let current_exe = env::current_exe().expect("current test binary path");
-        let deps_dir = current_exe
-            .parent()
-            .expect("test binary deps dir")
-            .to_owned();
-        let fingerprint_dir = deps_dir
-            .parent()
-            .expect("target profile dir")
-            .join(".fingerprint");
+        let layout = CargoLayout::from_executable(&current_exe)
+            .expect("shared or isolated Cargo test output");
 
         let exe_hash = artifact_hash(
             &current_exe,
@@ -69,15 +135,17 @@ impl CargoArtifacts {
             env::consts::EXE_EXTENSION,
         )
         .expect("compiletest artifact hash");
-        let test_fingerprint = fingerprint_dir
-            .join(format!("{}-{}", env!("CARGO_PKG_NAME"), exe_hash))
-            .join("test-integration-test-compiletest.json");
+        let test_fingerprint = layout.fingerprint(
+            env!("CARGO_PKG_NAME"),
+            exe_hash,
+            "test-integration-test-compiletest.json",
+        );
         let test_fingerprint = fs::read_to_string(&test_fingerprint)
             .expect("compiletest fingerprint");
 
         Self {
-            deps_dir,
-            fingerprint_dir,
+            dependency_dirs: layout.dependency_dirs(),
+            layout,
             current_fingerprint: CargoFingerprint::parse(&test_fingerprint),
         }
     }
@@ -97,7 +165,16 @@ impl CargoArtifacts {
             extension,
             required_features,
         );
-        format!("--extern {}={}", lib_name, path_to_str(&path))
+        let mut flags = format!("--extern {}={}", lib_name, path_to_str(&path));
+        // With split metadata, the rlib contains only a metadata stub.
+        let metadata = path.with_extension("rmeta");
+        if extension == "rlib" && metadata.is_file() {
+            flags.push_str(&format!(
+                " --extern {lib_name}={}",
+                path_to_str(&metadata)
+            ));
+        }
+        flags
     }
 
     fn resolve_artifact(
@@ -108,29 +185,28 @@ impl CargoArtifacts {
         extension: &str,
         required_features: &[&str],
     ) -> PathBuf {
-        let entries = fs::read_dir(&self.deps_dir).expect("target deps dir");
-        let mut candidates = entries
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .filter_map(|artifact| {
+        let expected = self
+            .current_fingerprint
+            .dependency_fingerprint(lib_name)
+            .unwrap_or_else(|| panic!("no direct dependency named {lib_name}"));
+        self.dependency_dirs
+            .iter()
+            .flat_map(|dir| entries(dir))
+            .find_map(|artifact| {
                 let hash = artifact_hash(&artifact, file_prefix, extension)?;
-                let fingerprint = self
-                    .fingerprint_dir
-                    .join(format!("{}-{}", package, hash))
-                    .join(format!("lib-{}.json", lib_name));
-                let fingerprint = fs::read_to_string(fingerprint).ok()?;
+                let unit = self.layout.fingerprint(
+                    package,
+                    hash,
+                    &format!("lib-{lib_name}"),
+                );
+                if fs::read_to_string(&unit).ok()? != expected {
+                    return None;
+                }
+                let fingerprint =
+                    fs::read_to_string(unit.with_extension("json")).ok()?;
                 self.matches_current_build(&fingerprint, required_features)
                     .then_some(artifact)
             })
-            .collect::<Vec<_>>();
-
-        candidates.sort_by_key(|path| {
-            fs::metadata(path)
-                .and_then(|metadata| metadata.modified())
-                .unwrap_or(SystemTime::UNIX_EPOCH)
-        });
-        candidates
-            .pop()
             .unwrap_or_else(|| panic!("no artifact found for {}", lib_name))
     }
 
@@ -203,19 +279,25 @@ fn rustc_flags() -> String {
         &[],
     );
 
-    format!(
-        "-L {} {} {} --edition=2024",
-        path_to_str(&cargo.deps_dir),
-        proptest,
-        proptest_derive,
-    )
+    let search = cargo
+        .dependency_dirs
+        .iter()
+        .map(|dir| format!("-L dependency={}", path_to_str(dir)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("{search} {proptest} {proptest_derive} --edition=2024")
 }
 
 fn run_mode(src: &'static str, mode: &'static str) {
     let mut config = ct::Config {
         mode: mode.parse().expect("invalid mode"),
+        rustc_path: env::var_os("RUSTC")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("rustc")),
         target_rustcflags: Some(rustc_flags()),
-        src_base: format!("tests/{}", src).into(),
+        src_base: Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join(src),
         ..ct::Config::default()
     };
     if let Ok(name) = env::var("TESTNAME") {
@@ -233,23 +315,57 @@ fn compile_test() {
 #[test]
 fn fingerprint_parsing_uses_typed_fields() {
     let fingerprint = CargoFingerprint::parse(
-        r#"{"rustc":17,"config":23,"features":"[\"default\", \"std\"]"}"#,
+        r#"{"rustc":17,"config":23,"features":"[\"default\", \"std\"]","deps":[[7,"proptest",false,258]]}"#,
     );
 
     assert_eq!(17, fingerprint.rustc);
     assert_eq!(23, fingerprint.config);
     assert!(fingerprint.features.contains("default"));
     assert!(fingerprint.features.contains("std"));
+    assert_eq!(
+        fingerprint.dependency_fingerprint("proptest").as_deref(),
+        Some("0201000000000000")
+    );
+    assert_eq!(fingerprint.dependency_fingerprint("proptest_derive"), None);
 }
 
 #[test]
 fn fingerprint_feature_matching_uses_exact_tokens() {
-    let current =
-        CargoFingerprint::parse(r#"{"rustc":1,"config":2,"features":"[]"}"#);
+    let current = CargoFingerprint::parse(
+        r#"{"rustc":1,"config":2,"features":"[]","deps":[]}"#,
+    );
     let candidate = CargoFingerprint::parse(
-        r#"{"rustc":1,"config":2,"features":"[\"default-code-coverage\", \"std\"]"}"#,
+        r#"{"rustc":1,"config":2,"features":"[\"default-code-coverage\", \"std\"]","deps":[]}"#,
     );
 
     assert!(candidate.matches_current_build(&current, &["std"]));
     assert!(!candidate.matches_current_build(&current, &["default"]));
+}
+
+#[test]
+fn executable_selects_its_own_cargo_layout() {
+    let binary = format!("compiletest-123{}", env::consts::EXE_SUFFIX);
+    let profile = Path::new("target/custom");
+    let build = profile.join("build");
+    let unit = build.join(env!("CARGO_PKG_NAME")).join("123");
+    for (dir, expected) in [
+        (
+            profile.join("deps"),
+            profile.join(".fingerprint/proptest-abc/lib-proptest"),
+        ),
+        (
+            unit.join("out"),
+            build.join("proptest/abc/fingerprint/lib-proptest"),
+        ),
+    ] {
+        let layout = CargoLayout::from_executable(&dir.join(&binary)).unwrap();
+        assert_eq!(
+            layout.fingerprint("proptest", "abc", "lib-proptest"),
+            expected
+        );
+    }
+    let stale = unit
+        .join("out")
+        .join(format!("compiletest-456{}", env::consts::EXE_SUFFIX));
+    assert_eq!(CargoLayout::from_executable(&stale), None);
 }

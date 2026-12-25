@@ -1,12 +1,31 @@
 ## Unreleased
 
+## 0.6.2
+
+### Bug Fixes
+
+- Use the same syntax types as the snapshot formatter when testing the packaged macro. Keep the workspace's token, quoting, and syntax patches for local builds.
+
+## 0.6.1
+
+- Require Rust 1.100 and use the upgrade token, syntax, and quoting libraries together.
+
+## 0.6.0
+
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- The minimum supported Rust version has been increased to 1.88.0.
 
 ### New Features
 
-- Added support for `proptest_path = ::path::to::proptest` on `#[property_test]`, allowing the macro to target a re-exported `proptest` crate.
+- Added support for `proptest_path = ::path::to::proptest` on
+  `#[property_test]`, allowing the macro to target a re-exported `proptest` crate.
+  ([\#635](https://github.com/proptest-rs/proptest/pull/635))
+
+### Other Notes
+
+- Updated `syn` from 2 to 3.
+  ([\#661](https://github.com/proptest-rs/proptest/pull/661))
 
 ## 0.5.0
 

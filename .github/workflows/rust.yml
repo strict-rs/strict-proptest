@@ -3,16 +3,18 @@ name: Rust
 on:
   push:
   pull_request:
-    branches: [main]
+    branches: [upgrade]
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
 
 jobs:
   build:
     runs-on: ${{ matrix.os }}
 
     strategy:
+      fail-fast: false
       matrix:
         build:
           - pinned
@@ -22,7 +24,7 @@ jobs:
         include:
           - build: pinned
             os: ubuntu-24.04
-            rust: 1.96.0
+            rust: "1.100"
           - build: stable
             os: ubuntu-24.04
             rust: stable
@@ -46,10 +48,15 @@ jobs:
         run: cd proptest && cargo build --verbose
       - name: Run tests
         run: cd proptest && cargo test --verbose
+      - name: Run panic handling tests
+        run: cargo test --verbose -p proptest --features handle-panics
       - name: Run macro tests
         run: cd proptest-macro && cargo test --verbose
       - name: Run macro integration tests
         run: cargo test --verbose --test attr_macro --features attr-macro
+      - name: Run library and property macro fixtures with all features
+        if: ${{ matrix.build == 'nightly' }}
+        run: cargo test --verbose -p proptest --all-features --lib
       - name: Build coverage no-default-features
         if: ${{ matrix.build == 'stable' }}
         env:
@@ -67,15 +74,13 @@ jobs:
       - name: Run persistence tests
         if: ${{ matrix.build == 'nightly' }}
         run: cd proptest/test-persistence-location && ./run-tests.sh
-      - name: Clean
-        run: cargo clean
       - name: Build derive
         run: cd proptest-derive && cargo build
-      - name: Clean and Run tests for derive
+      - name: Run tests for derive
         if: ${{ matrix.build == 'nightly' }}
-        run: cd proptest-derive && cargo clean && cargo test
-      - name: Clean and Run tests for derive with features enabled
+        run: cd proptest-derive && cargo test
+      - name: Run boxed union tests alongside the default artifacts
         if: ${{ matrix.build == 'nightly' }}
-        run: cd proptest-derive && cargo clean && cargo test --features boxed_union
+        run: cd proptest-derive && cargo test --features boxed_union
       - name: Run state machine tests
         run: cd proptest-state-machine && cargo test --verbose

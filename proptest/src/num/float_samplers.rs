@@ -274,6 +274,12 @@ macro_rules! float_sampler {
                         .prop_map(sort)
                 }
 
+                // Index takes a length, even for a single interval. A narrow
+                // usize can address only a prefix of a large split.
+                fn selection_len(intervals: &IntervalCollection) -> usize {
+                    usize::try_from(intervals.count).unwrap_or(usize::MAX)
+                }
+
                 #[test]
                 fn range_test() {
                     use crate::test_runner::{RngAlgorithm, TestRng};
@@ -420,8 +426,8 @@ macro_rules! float_sampler {
 
                         let intervals = split_interval([low, high]);
 
-                        let size = (intervals.count - 1) as usize;
-                        prop_assume!(size > 0);
+                        let size = selection_len(&intervals);
+                        prop_assume!(size > 1);
 
                         let mut it = indices.iter()
                             .map(|i| i.index(size) as $int_typ)
@@ -440,17 +446,19 @@ macro_rules! float_sampler {
 
                         let intervals = split_interval([low, high]);
 
-                        let size = (intervals.count - 1) as usize;
+                        let size = selection_len(&intervals);
                         prop_assume!(size > 1);
 
-                        let mut it = indices.iter()
-                            .map(|i| i.index(size - 1) as $int_typ)
-                            .map(|i| (intervals.get(i), intervals.get(i + 1)));
-
-                        let ascending = it.all(|([_, h1], [l2, _])| h1 == l2);
-                        let descending = it.all(|([l1, _], [_, h2])| l1 == h2);
-
-                        prop_assert!(ascending || descending);
+                        for index in indices {
+                            let i = index.index(size - 1) as $int_typ;
+                            let [left, right] = intervals.get(i);
+                            let [next_left, next_right] = intervals.get(i + 1);
+                            if intervals.step > 0. {
+                                prop_assert_eq!(right, next_left);
+                            } else {
+                                prop_assert_eq!(left, next_right);
+                            }
+                        }
                     }
 
                     #[test]
@@ -473,11 +481,8 @@ macro_rules! float_sampler {
                     fn subsequent_splits_always_match_bounds(
                         (low, high) in bounds(),
                         index: prop::sample::Index) {
-                        // This property is true because the distances of split intervals of
-                        // are powers of two so the smaller one always divides the larger.
-
                         let intervals = split_interval([low, high]);
-                        let size = (intervals.count - 1) as usize;
+                        let size = selection_len(&intervals);
 
                         let interval = intervals.get(index.index(size) as $int_typ);
                         let small_intervals = split_interval(interval);

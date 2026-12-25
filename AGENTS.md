@@ -15,7 +15,7 @@ This is a Cargo workspace (`resolver = "3"`, edition 2024) of four published cra
 
 ## Build, test, lint
 
-Toolchain: the workspace `Cargo.toml` pins `edition = "2024"` / `rust-version = "1.96"` (the MSRV), inherited by every member crate via `.workspace = true`; the `README.md` MSRV note and the `pinned` CI job (`.github/workflows/rust.yml`) are kept in sync with it. Formatting is enforced by `rustfmt` with `max_width = 80` (`rustfmt.toml`); edition-2024 formatting requires the nightly formatter, so run `cargo +nightly fmt --all`.
+The four upgrade packages inherit Rust 2024, the Rust `1.100` minimum, and the `cargo-upgrade` destination from the root manifest. Keep the book's MSRV note and the pinned CI job in sync. Use `cargo +nightly fmt --all` with the workspace's 80-column Rust format.
 
 Core crate:
 
@@ -37,7 +37,7 @@ proptest-macro (snapshot tests via `insta`; review changed snapshots with `cargo
 cargo test -p proptest-macro
 ```
 
-proptest-derive — **requires nightly**, and is sensitive to stale build artifacts: if you get errors that make no sense, `cargo clean` and retry (it uses `compiletest_rs` with UI cases under `tests/compile-fail/` and `tests/*.rs`):
+The `proptest-derive` suite requires nightly. Select the artifacts recorded for the running compiletest binary in both Cargo layouts. Keep the default and `boxed_union` builds independently testable in the same target directory.
 
 ```sh
 cargo +nightly test -p proptest-derive

@@ -1,5 +1,5 @@
 //-
-// Copyright 2024 The proptest developers
+// Copyright 2024, 2026 The proptest developers
 //
 // Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 // http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -23,8 +23,8 @@ mod internal {
     //!     via drop guard. Then, normal body closure is executed.
     use std::boxed::Box;
     use std::cell::Cell;
-    use std::panic::{PanicInfo, set_hook, take_hook};
-    use std::sync::Once;
+    use std::panic::{PanicHookInfo, set_hook, take_hook};
+    use std::sync::{Once, OnceLock};
     use std::{mem, ptr};
 
     thread_local! {
@@ -32,29 +32,36 @@ mod internal {
         ///
         /// NB: pointers to arbitrary fn's are fat, and Rust doesn't allow crafting null pointers
         /// to fat objects. So we just store const pointer to tuple with whatever data we need
-        static SCOPED_HOOK_PTR: Cell<*const (*mut dyn FnMut(&PanicInfo<'_>),)> = Cell::new(ptr::null());
+        static SCOPED_HOOK_PTR: Cell<*const (*mut dyn FnMut(&PanicHookInfo<'_>),)> = Cell::new(ptr::null());
     }
 
     static INIT_ONCE: Once = Once::new();
-    /// Default panic hook, the one which was present before installing scoped one
-    ///
-    /// NB: no need for external sync, value is mutated only once, when init is performed
-    static mut DEFAULT_HOOK: Option<Box<dyn Fn(&PanicInfo<'_>) + Send + Sync>> =
-        None;
+
+    /// Default panic hook, the one which was present before installing scoped one.
+    static DEFAULT_HOOK: OnceLock<
+        Box<dyn Fn(&PanicHookInfo<'_>) + Send + Sync>,
+    > = OnceLock::new();
+
     /// Replaces currently installed panic hook with `scoped_hook_dispatcher` once,
     /// in a thread-safe manner
     fn init() {
         INIT_ONCE.call_once(|| {
             let old_handler = take_hook();
+            // set DEFAULT_HOOK before installing the global hook. once set_hook
+            // is invoked, any other thread that panics will invoke the hook. if
+            // DEFAULT_HOOK is set after the call to set_hook, a race condition
+            // between the thread assigning DEFAULT_HOOK and the thread panicking,
+            // reading DEFAULT_HOOK, exists.
+            assert!(
+                DEFAULT_HOOK.set(old_handler).is_ok(),
+                "DEFAULT_HOOK is only ever assigned within a Once"
+            );
             set_hook(Box::new(scoped_hook_dispatcher));
-            unsafe {
-                DEFAULT_HOOK = Some(old_handler);
-            }
         });
     }
     /// Panic hook which delegates execution to scoped hook,
     /// if one installed, or to default hook
-    fn scoped_hook_dispatcher(info: &PanicInfo<'_>) {
+    fn scoped_hook_dispatcher(info: &PanicHookInfo<'_>) {
         let handler = SCOPED_HOOK_PTR.get();
         if !handler.is_null() {
             // It's assumed that if container's ptr is not null, ptr to `FnMut` is non-null too.
@@ -64,8 +71,7 @@ mod internal {
             return;
         }
 
-        #[allow(static_mut_refs)]
-        if let Some(hook) = unsafe { DEFAULT_HOOK.as_ref() } {
+        if let Some(hook) = DEFAULT_HOOK.get() {
             (hook)(info);
         }
     }
@@ -99,14 +105,16 @@ mod internal {
     /// # Returns
     /// `body`'s return value
     pub fn with_hook<R>(
-        mut panic_hook: impl FnMut(&PanicInfo<'_>),
+        mut panic_hook: impl FnMut(&PanicHookInfo<'_>),
         body: impl FnOnce() -> R,
     ) -> R {
         init();
         // Construct scoped hook pointer
         let guard_tuple = (unsafe {
             // `mem::transmute` is needed due to borrow checker restrictions to erase all lifetimes
-            mem::transmute(&mut panic_hook as *mut dyn FnMut(&PanicInfo<'_>))
+            mem::transmute(
+                &mut panic_hook as *mut dyn FnMut(&PanicHookInfo<'_>),
+            )
         },);
         let old_tuple = SCOPED_HOOK_PTR.replace(&guard_tuple);
         // Old scoped hook **must** be restored before leaving function scope to keep it sound
@@ -114,6 +122,36 @@ mod internal {
             SCOPED_HOOK_PTR.set(old_tuple);
         });
         body()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::with_hook;
+        use std::cell::Cell;
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        #[test]
+        fn restores_scoped_hook_after_unwind() {
+            let outer_panics = Cell::new(0);
+            let inner_panics = Cell::new(0);
+            with_hook(
+                |_| outer_panics.set(outer_panics.get() + 1),
+                || {
+                    assert!(
+                        catch_unwind(AssertUnwindSafe(|| {
+                            with_hook(
+                                |_| inner_panics.set(inner_panics.get() + 1),
+                                || panic!("inner panic"),
+                            );
+                        }))
+                        .is_err()
+                    );
+                    assert!(catch_unwind(|| panic!("outer panic")).is_err());
+                },
+            );
+            assert_eq!(inner_panics.get(), 1);
+            assert_eq!(outer_panics.get(), 1);
+        }
     }
 }
 

@@ -9,14 +9,9 @@
 
 //! Support for strategies producing fixed-length arrays.
 //!
-//! An array of strategies (but only length 1 to 32 for now) is itself a
-//! strategy which generates arrays of that size drawing elements from the
-//! corresponding input strategies.
+//! An array of strategies generates an array of the same length, drawing each element from the corresponding input strategy.
 //!
-//! See also [`UniformArrayStrategy`](struct.UniformArrayStrategy.html) for
-//! easily making a strategy for an array drawn from one strategy.
-//!
-//! General implementations are available for sizes 1 through 32.
+//! Use [`uniform`] to build a [`UniformArrayStrategy`] of any length from one strategy. Named helpers are available for lengths 1 through 32.
 
 use core::marker::PhantomData;
 
@@ -85,8 +80,7 @@ pub struct ArrayValueTree<T> {
 /// All values within the new strategy are generated using the given
 /// strategy.
 ///
-/// See [`UniformArrayStrategy`](struct.UniformArrayStrategy.html) for
-/// example usage.
+/// See [`UniformArrayStrategy`] for an example.
 pub fn uniform<S: Strategy, const N: usize>(
     strategy: S,
 ) -> UniformArrayStrategy<S, [S::Value; N]> {

@@ -1,6 +1,7 @@
 [package]
 name = "proptest-derive"
-version = "0.8.0"
+version = "0.9.1"
+publish.workspace = true
 authors = ["Mazdak Farrokhzad <twingoow@gmail.com>"]
 license.workspace = true
 readme = "README.md"
@@ -13,7 +14,6 @@ categories.workspace = true
 description = """
 Custom-derive for the Arbitrary trait of proptest.
 """
-homepage = "https://proptest-rs.github.io/proptest/proptest-derive/index.html"
 
 [lib]
 proc-macro = true

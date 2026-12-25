@@ -1,8 +1,23 @@
 ## Unreleased
 
+## 0.9.1
+
+- Match compile-fail fixtures to the active compiler, dependency fingerprints, and derive features across Cargo output layouts.
+- Require Rust 1.100 and use the upgrade registry for the runtime and macro dependencies.
+
+## 0.9.0
+
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- The minimum supported Rust version has been increased to 1.88.0.
+
+### Other Notes
+
+- Updated `syn` from 2 to 3.
+  ([\#661](https://github.com/proptest-rs/proptest/pull/661))
+- Fixed compile-fail tests after clean builds and updated expected diagnostics
+  for current nightly Rust.
+  ([\#665](https://github.com/proptest-rs/proptest/pull/665))
 
 ## 0.8.0
 

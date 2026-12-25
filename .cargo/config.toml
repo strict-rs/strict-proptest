@@ -1,0 +1,3 @@
+[registries.cargo-upgrade]
+index = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+credential-provider = ["cargo:token"]

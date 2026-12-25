@@ -6,7 +6,6 @@
 // option. This file may not be copied, modified, or distributed
 // except according to those terms.
 
-#![feature(never_type)]
 #![allow(dead_code, unreachable_code)]
 
 use proptest::prelude::{Arbitrary, prop_assert, prop_assert_eq, proptest};

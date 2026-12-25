@@ -313,10 +313,14 @@ error!(
 // `#[proptest(value = "<expr>")]` is specified on an `item`
 // that does not support setting an explicit value or strategy.
 // An enum or struct does not support that.
-error!(illegal_strategy(attr: &str, item: &str), E0007,
+error!(
+    illegal_strategy(attr: &str, item: &str),
+    E0007,
     "`#[proptest({0} = \"<expr>\")]` is not allowed on {1}. Only struct fields, \
     enum variants and fields inside those can use an explicit {0}.",
-    attr, item);
+    attr,
+    item
+);
 
 // Happens when `#[proptest(regex = "<string>")]` is specified on an `item`
 // that does not support setting an explicit value or strategy.
@@ -571,10 +575,13 @@ error!(
 // Any attributes on a skipped variant has no effect - so we emit this error
 // to the user so that they are aware. Unfortunately, there's no way to
 // emit a warning to the user, so we emit an error instead.
-error!(skipped_variant_has_filter(item: &str), E0028,
+error!(
+    skipped_variant_has_filter(item: &str),
+    E0028,
     "A variant has been skipped. Setting `#[proptest(filter = \"<expr>\")]` or \
     on the {} is meaningless and is not allowed.",
-    item);
+    item
+);
 
 // There's only one way to produce a specific unit variant, so setting
 // `#[proptest(strategy = "<expr>")]` or `#[proptest(value = "<expr>")]`

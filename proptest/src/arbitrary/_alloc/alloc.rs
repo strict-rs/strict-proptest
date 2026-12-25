@@ -11,7 +11,6 @@
 
 use core::cmp;
 use core::ops::Range;
-use core::usize;
 
 multiplex_alloc!(::alloc::alloc, ::std::alloc);
 
@@ -49,8 +48,6 @@ arbitrary!(alloc::collections::CollectionAllocErr, TupleUnion<(WA<Just<Self>>, W
 
 #[cfg(test)]
 mod test {
-    multiplex_alloc!(::alloc::alloc, ::std::alloc);
-
     no_panic_test!(
         layout => self::alloc::Layout,
         alloc_err => self::alloc::AllocError

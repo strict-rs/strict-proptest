@@ -122,7 +122,7 @@ impl BitSetLike for BitSet {
     }
 
     fn count(&self) -> usize {
-        self.len()
+        self.count()
     }
 }
 
@@ -224,7 +224,7 @@ impl<T: BitSetLike> Strategy for BitSetStrategy<T> {
 /// produce a new value, it selects a size, then uniformly selects that many
 /// bits from within the bit range.
 ///
-/// Shrinking happens as with [`BitSetStrategy`](struct.BitSetStrategy.html).
+/// Shrinking happens as with [`BitSetStrategy`].
 #[derive(Clone, Debug)]
 #[must_use = "strategies do nothing unless used"]
 pub struct SampledBitSetStrategy<T: BitSetLike> {

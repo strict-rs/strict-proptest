@@ -1,10 +1,18 @@
 [package]
 name = "single-crate"
 version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
 license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace]
+resolver = "3"
 
 [dependencies.proptest]
 path = "../.."
+
+[patch.crates-io]
+proc-macro2 = { version = "1.0.113", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.14", registry = "cargo-upgrade" }

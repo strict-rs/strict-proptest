@@ -56,7 +56,7 @@ In `Cargo.toml`, add
 
 ```toml
 [dev-dependencies]
-proptest = "1.11.0"
+proptest = { version = "1.12.1", registry = "cargo-upgrade" }
 ```
 
 Now we can add some property tests to our date parser. But how do we test
