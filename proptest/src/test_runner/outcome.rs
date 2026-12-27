@@ -9,6 +9,7 @@
 //! Owned evidence returned by native typed property execution.
 
 use core::convert::Infallible;
+use core::fmt;
 use core::num::TryFromIntError;
 use core::str::Utf8Error;
 #[cfg(feature = "std")]
@@ -216,33 +217,85 @@ pub enum ExecutionError<T = Infallible> {
   Protocol(#[source] ReplayError),
 }
 
+/// Integer fields whose wire and native representations can differ in width.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayField {
+  /// Position of an evaluation in the run.
+  EvaluationId,
+  /// Byte count of a complete frame payload.
+  PayloadLength,
+  /// Byte count of the encoded case preceding the interruption metadata.
+  InterruptedCaseLength,
+  /// Configured time limit in a completed, timed-out evaluation.
+  TimeoutMillis,
+}
+
+/// The original integer before a failed replay conversion.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ReplayValue {
+  /// An in-memory index or byte count that could not be written to the wire.
+  Native(usize),
+  /// A wire integer that did not fit the destination field during decoding.
+  Wire(u64),
+}
+
 /// A malformed or incomplete typed replay stream.
 #[derive(Clone, Copy, Debug, Eq, Error, PartialEq)]
 pub enum ReplayError {
   /// The stream's protocol/version header was not recognized.
-  #[error("unrecognized protocol header")]
   Header,
   /// A record ended before its declared payload was complete.
-  #[error("truncated record")]
   Truncated,
   /// A record tag was not part of this protocol version.
-  #[error("unknown record kind {0}")]
   RecordKind(u8),
   /// An evaluation was out of order or had the wrong origin.
-  #[error("evaluation identity or origin does not match traversal")]
   Identity,
-  /// A record length could not be represented on this platform.
-  #[error("record length exceeds the platform address space")]
-  Length(#[source] TryFromIntError),
+  /// A replay integer did not fit its destination type.
+  Length {
+    /// The field being encoded or decoded.
+    field:  ReplayField,
+    /// The rejected integer in its original representation.
+    value:  ReplayValue,
+    /// The failed conversion reported by the destination type.
+    #[source]
+    source: TryFromIntError,
+  },
   /// Interruption text was not valid UTF-8.
-  #[error("invalid interruption text: {0}")]
   Encoding(#[source] Utf8Error),
   /// Replay ended before the native algorithm finished.
-  #[error("replay ended before the run completed")]
   Exhausted,
   /// The stream contained records after the algorithm completed.
-  #[error("unconsumed records after run completion")]
   Trailing,
+}
+
+impl fmt::Display for ReplayError {
+  fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+    match *self {
+      Self::Header => formatter.write_str("unrecognized protocol header"),
+      Self::Truncated => formatter.write_str("truncated record"),
+      Self::RecordKind(kind) => write!(formatter, "unknown record kind {kind}"),
+      Self::Identity => formatter.write_str("evaluation identity or origin does not match traversal"),
+      Self::Length {
+        field,
+        value: quantity,
+        source,
+      } => {
+        let label = match field {
+          ReplayField::EvaluationId => "evaluation ID",
+          ReplayField::PayloadLength => "frame payload length",
+          ReplayField::InterruptedCaseLength => "interrupted case length",
+          ReplayField::TimeoutMillis => "timeout in milliseconds",
+        };
+        match quantity {
+          ReplayValue::Native(size) => write!(formatter, "cannot encode {label} {size}: {source}"),
+          ReplayValue::Wire(encoded) => write!(formatter, "cannot decode {label} {encoded}: {source}"),
+        }
+      }
+      Self::Encoding(cause) => write!(formatter, "invalid interruption text: {cause}"),
+      Self::Exhausted => formatter.write_str("replay ended before the run completed"),
+      Self::Trailing => formatter.write_str("unconsumed records after run completion"),
+    }
+  }
 }
 
 /// The stopping cause, separate from the complete evidence already collected.

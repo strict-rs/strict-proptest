@@ -1,6 +1,7 @@
 [package]
 name = "proptest-derive-internal"
-publish = ["strict"]
+publish.workspace = true
+include = ["/src/**/*.rs", "/README.md", "/LICENSE-*"]
 version.workspace = true
 authors = ["Takumi Shimada <hello@takumi.earth>", "Mazdak Farrokhzad <twingoow@gmail.com>"]
 license.workspace = true

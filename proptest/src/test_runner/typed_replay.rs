@@ -8,6 +8,7 @@
 
 //! Versioned frames for typed evaluation replay across native runner children.
 
+use core::num::TryFromIntError;
 use core::str::from_utf8;
 use std::fs::File;
 use std::io;
@@ -24,6 +25,8 @@ use super::ExecutionError;
 use super::Interruption;
 use super::PropertyTransport;
 use super::ReplayError;
+use super::ReplayField;
+use super::ReplayValue;
 use super::Seed;
 use super::transport::EvaluationChannel;
 use super::transport::ReplayOutcome;
@@ -194,14 +197,14 @@ impl Frame {
     ) {
       return Err(ReplayError::RecordKind(kind));
     }
-    let id = EvaluationId(usize::try_from(number(bytes)?).map_err(ReplayError::Length)?);
+    let id = EvaluationId(decode_number(bytes, ReplayField::EvaluationId)?);
     let origin = match *take(bytes, 1)? {
       [0] => CaseOrigin::Generated,
       [1] => CaseOrigin::Persisted,
       [2] => CaseOrigin::Shrink,
       _ => return Err(ReplayError::Identity),
     };
-    let length = usize::try_from(number(bytes)?).map_err(ReplayError::Length)?;
+    let length = decode_number(bytes, ReplayField::PayloadLength)?;
     let payload = take(bytes, length)?.to_vec();
     Ok(Self {
       kind,
@@ -213,8 +216,8 @@ impl Frame {
 
   /// Append a whole frame; the reader still validates completeness after a crash.
   fn write(&self, file: &mut impl io::Write) -> Result<(), WireError> {
-    let id = u64::try_from(self.id.0).map_err(ReplayError::Length)?;
-    let length = u64::try_from(self.payload.len()).map_err(ReplayError::Length)?;
+    let id = encode_size(self.id.0, ReplayField::EvaluationId)?;
+    let length = encode_size(self.payload.len(), ReplayField::PayloadLength)?;
     let origin = match self.origin {
       CaseOrigin::Generated => 0,
       CaseOrigin::Persisted => 1,
@@ -239,9 +242,23 @@ fn take<'a>(bytes: &mut &'a [u8], length: usize) -> Result<&'a [u8], ReplayError
   Ok(prefix)
 }
 
-/// Decode one fixed-width wire integer.
-fn number(bytes: &mut &[u8]) -> Result<u64, ReplayError> {
-  fixed(bytes).map(u64::from_le_bytes)
+/// Check the native index or byte count before writing any part of its record.
+fn encode_size(size: usize, field: ReplayField) -> Result<u64, ReplayError> {
+  u64::try_from(size).map_err(|source| ReplayError::Length {
+    field,
+    value: ReplayValue::Native(size),
+    source,
+  })
+}
+
+/// Read a complete wire integer before checking the destination field's width.
+fn decode_number<T: TryFrom<u64, Error = TryFromIntError>>(bytes: &mut &[u8], field: ReplayField) -> Result<T, ReplayError> {
+  let encoded = u64::from_le_bytes(fixed(bytes)?);
+  T::try_from(encoded).map_err(|source| ReplayError::Length {
+    field,
+    value: ReplayValue::Wire(encoded),
+    source,
+  })
 }
 
 /// Consume an integer's exact byte width without a fallible slice conversion.
@@ -253,7 +270,7 @@ fn fixed<const N: usize>(bytes: &mut &[u8]) -> Result<[u8; N], ReplayError> {
 
 /// Encode interruption metadata after the caller's independently encoded case.
 fn interruption_payload(case: &[u8], interruption: &Interruption) -> Result<Vec<u8>, ReplayError> {
-  let length = u64::try_from(case.len()).map_err(ReplayError::Length)?;
+  let length = encode_size(case.len(), ReplayField::InterruptedCaseLength)?;
   let mut bytes = Vec::from(length.to_le_bytes());
   bytes.extend_from_slice(case);
   match *interruption {
@@ -292,7 +309,7 @@ fn interruption_payload(case: &[u8], interruption: &Interruption) -> Result<Vec<
   reason = "interruption decoding owns its payload shape and trailing-byte validation"
 )]
 fn decode_interruption(mut payload: &[u8]) -> Result<(&[u8], Interruption), ReplayError> {
-  let length = usize::try_from(number(&mut payload)?).map_err(ReplayError::Length)?;
+  let length = decode_number(&mut payload, ReplayField::InterruptedCaseLength)?;
   let case = take(&mut payload, length)?;
   let kind = take(&mut payload, 1)?;
   let interruption = match *kind {
@@ -425,10 +442,8 @@ impl<'a, C, T> ForkChannel<'a, C, T> {
       }
       TIMED_RETURN => {
         let mut payload = returned.payload.as_slice();
-        let timeout_ms = u32::try_from(number(&mut payload).map_err(ExecutionError::Protocol)?)
-          .map_err(ReplayError::Length)
-          .map_err(ExecutionError::Protocol)?;
-        let elapsed_ms = number(&mut payload).map_err(ExecutionError::Protocol)?;
+        let timeout_ms = decode_number(&mut payload, ReplayField::TimeoutMillis).map_err(ExecutionError::Protocol)?;
+        let elapsed_ms = u64::from_le_bytes(fixed(&mut payload).map_err(ExecutionError::Protocol)?);
         let (transported, result) = self.codec.decode(payload).map_err(ExecutionError::Transport)?;
         self.codec.restore(case, &transported).map_err(ExecutionError::Transport)?;
         *case = transported;

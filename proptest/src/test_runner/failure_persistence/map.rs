@@ -29,8 +29,7 @@ impl FailurePersistence for MapFailurePersistence {
   fn load_persisted_failures2(&self, source_file: Option<&'static str>) -> Vec<PersistedSeed> {
     source_file
       .and_then(|source| self.map.get(source))
-      .map(|seeds| seeds.iter().cloned().collect::<Vec<_>>())
-      .unwrap_or_default()
+      .map_or_else(Vec::new, |seeds| seeds.iter().cloned().collect())
   }
 
   fn save_persisted_failure2(&mut self, source_file: Option<&'static str>, seed: PersistedSeed, _shrunken_value: &dyn fmt::Debug) {

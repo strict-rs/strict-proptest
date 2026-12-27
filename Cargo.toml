@@ -7,27 +7,26 @@ members = [
     "proptest-macro",
 ]
 resolver = "3"
-exclude = ["proptest/test-persistence-location/*"]
+exclude = ["proptest/test-persistence-location/*", "stask"]
 
 [workspace.package]
 license = "MIT OR Apache-2.0"
-license-file = "LICENSE-APACHE or LICENSE-MIT"
 repository = "https://github.com/strict-rs/strict-proptest"
-homepage = "https://proptest-rs.github.io/proptest/proptest/"
-documentation = "https://docs.rs/proptest/latest/proptest/"
+homepage = "https://github.com/strict-rs/strict-proptest/tree/strict"
+documentation = "https://github.com/strict-rs/strict-proptest/blob/strict/book/src/SUMMARY.md"
 categories = ["development-tools::testing"]
 edition = "2024"
 rust-version = "1.100"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 authors = ["The Proptest Developers", "Takumi Shimada <hello@takumi.earth>"]
-publish = false
+publish = ["cargo-strict"]
 
 [workspace.dependencies]
 
 # Internal deps
-proptest = { version = "2.1.0", features = ["std", "strict-test"], default-features = false, path = "proptest", registry = "strict" }
-proptest-macro = { version = "=2.1.0", path = "proptest-macro", registry = "strict" }
-proptest-derive-internal = { version = "=2.1.0", path = "proptest-derive-internal", registry = "strict" }
+proptest = { version = "3.0.0-rc.1", features = ["std", "strict-test"], default-features = false, path = "proptest", registry = "cargo-strict" }
+proptest-macro = { version = "=3.0.0-rc.1", path = "proptest-macro", registry = "cargo-strict" }
+proptest-derive-internal = { version = "=3.0.0-rc.1", path = "proptest-derive-internal", registry = "cargo-strict" }
 
 # External deps
 bit-set = "0.11.1"
@@ -41,7 +40,7 @@ half = { version = "2.7.1", default-features = false }
 message-io = { version = "0.19.0", default-features = false }
 num-traits = { version = "0.2.19", default-features = false }
 prettyplease = "0.3"
-quote = "1.0"
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
 rand = { version = "0.10", default-features = false }
 rand_chacha = { version = "0.10", default-features = false }
 rand_xorshift = "0.5"
@@ -52,18 +51,23 @@ tempfile = "3.27"
 unarray = "0.1.4"
 
 # strict-* ecosystem dependencies.
-strict-test-support = { version = "0.2.0", registry = "strict" }
-trybuild = { version = "1.0.128", registry = "strict" }
-syn = { version = "3", features = ["full", "visit"] }
-proc-macro2 = { version = "1", features = ["span-locations"] }
-thiserror = { version = "2.1.0", registry = "strict" }
+strict-test-support = { version = "0.5.4", registry = "cargo-strict" }
+trybuild = { version = "1.0.131", registry = "cargo-strict" }
+syn = { version = "3.0.13", registry = "cargo-upgrade", features = ["full", "visit"] }
+proc-macro2 = { version = "1.0.111", registry = "cargo-upgrade", features = ["span-locations"] }
+thiserror = { version = "2.1.2", registry = "cargo-strict" }
 serde_json = "1"
 
 [patch.crates-io]
-proc-macro2 = { version = "=1.0.108", registry = "strict" }
-quote = { version = "=1.0.48", registry = "strict" }
-syn = { version = "=3.0.11", registry = "strict" }
-thiserror = { version = "=2.1.0", registry = "strict" }
+js-sys = { version = "0.3.109", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }
+thiserror = { version = "2.1.2", registry = "cargo-strict" }
+tracing = { version = "0.1.47", registry = "cargo-upgrade" }
+tracing-core = { version = "0.1.38", registry = "cargo-upgrade" }
+wasm-bindgen = { version = "0.2.132", registry = "cargo-upgrade" }
+web-sys = { version = "0.3.109", registry = "cargo-upgrade" }
 
 # strict-proptest (comment out if unused, do not remove)
 # proptest = { version = "2", git = "https://github.com/strict-rs/strict-proptest.git", branch = "strict" }

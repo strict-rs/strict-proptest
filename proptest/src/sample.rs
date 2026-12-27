@@ -257,19 +257,11 @@ impl<T: Clone + fmt::Debug + 'static> ValueTree for SelectValueTree<T> {
   }
 
   fn simplify(&mut self) -> bool {
-    if self.index.simplify() {
-      self.refresh_current()
-    } else {
-      false
-    }
+    self.index.simplify() && self.refresh_current()
   }
 
   fn complicate(&mut self) -> bool {
-    if self.index.complicate() {
-      self.refresh_current()
-    } else {
-      false
-    }
+    self.index.complicate() && self.refresh_current()
   }
 }
 
@@ -750,7 +742,7 @@ mod test {
       (reached, observations)
     };
     let mut runner = TestRunner::deterministic();
-    let walks: SelectionWalks<S::Tree, S::Value> = (0..16).map(|_| input.new_tree(&mut runner).map(&walk_selection)).collect();
+    let walks: SelectionWalks<S::Tree, S::Value> = (0..16).map(|_| input.new_tree(&mut runner).map(walk_selection)).collect();
     let minimal_selection = |reached: &SelectionWalk<S::Tree, S::Value>| {
       reached.1.iter().all(|step| step.1.is_some()) && reached.1.last().is_some_and(|step| step.1 == Some(first))
     };

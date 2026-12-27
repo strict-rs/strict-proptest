@@ -2,7 +2,8 @@
 
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- Match `ReplayError::Length { field, value, source }` in place of `Length(source)`. `ReplayField` identifies the evaluation ID, frame length, interrupted case length, or timeout in milliseconds. `ReplayValue::Native(usize)` preserves the original input when encoding, and `ReplayValue::Wire(u64)` preserves it when decoding. The error remains `Copy`, retains the native conversion failure, and uses the same version-one replay format.
+- The strict release requires Rust `1.100` and uses the `cargo-strict` registry.
 - Removed the `Arbitrary` implementations for `std::sync::Mutex`, `std::sync::RwLock`, `std::sync::Condvar`, and `std::sync::WaitTimeoutResult` (and the `ArbitraryF1` lifts for the two locks). The poisoning-prone std locks conflict with the strict lint policy, and `WaitTimeoutResult` cannot be produced without them; compile-fail coverage pins the removals.
 - `#[property_test]` (re-exported under `attr-macro`) preserves `Result<A, E>` bodies and result aliases, returns a native `PropertyResult` with a concrete argument tuple, and rejects unit-returning bodies. The macro supports explicit typed fork transport; see the `proptest-macro` changelog.
 - Renamed the additive `no_std` Cargo feature to `libm`. A no-`std` build is still selected with `default-features = false`; `libm` enables allocation and `num-traits`'s `libm` math support without `std`.
@@ -16,6 +17,8 @@
 
 ### Bug Fixes
 
+- Forked runs replay passing regression seeds without charging them against the fresh case budget. A later failing case remains visible to the parent.
+- Fork replay restores the result cache before matching subsequent cases to recorded results. A duplicate input leaves the next result available for the next uncached input.
 - Range-subset shrinking respects the requested minimum size with either variable-bitset backend and preserves one-step restoration after reaching that minimum.
 - Standalone features include their build prerequisites: `attr-macro` enables `strict-test`; `libm` enables `alloc`; `alt-stable` enables `libm`; and `atomic64bit`, `bit-set`, `hardware-rng`, and `f16` enable `alloc`. `unstable` inherits allocation through `f16`. Native `f16` and `unstable` APIs continue to require nightly unless `alt-stable` selects the stable substitutes.
 - Uninhabited `Option` and `Result` strategies share their `Infallible` implementations across feature configurations, covering `string::ParseError` and current-nightly `!` without conflicting trait implementations or an obsolete `never_type` gate.

@@ -40,9 +40,9 @@ checksum = "6c7a9e344b352bef7873e51ff425c2f90d5aa2a252db2b84289c93ff30beb3d7"
 
 [[package]]
 name = "autocfg"
-version = "1.5.1"
+version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
+checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "bit-set"
@@ -105,7 +105,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -138,9 +138,9 @@ checksum = "37b2a672a2cb129a2e41c10b1224bb368f9f37a2b16b612598138befd7b37eb5"
 
 [[package]]
 name = "cc"
-version = "1.14.0"
+version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e2c83b047f9bcb5587644e37662f4d130495e397921920a78a9f7508bb9f9fc9"
+checksum = "7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4"
 dependencies = [
  "find-msvc-tools",
  "shlex",
@@ -160,13 +160,13 @@ checksum = "f079e83a288787bcd14a6aea84cee5c87a67c5a3e660c30f557a3d24761b3527"
 
 [[package]]
 name = "chrono"
-version = "0.5.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "068bc850e4e1c794281b39f70e54c94e4df359866f0886a32547084bd79c2fb8"
+version = "0.5.3"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "69fcdcfe8e9e7e8fdb64163f853c981c84ee4c1d7ff42bf62d6e061054788cfb"
 dependencies = [
  "num-traits",
  "strict-system-clock",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
@@ -389,7 +389,7 @@ checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -456,24 +456,6 @@ name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e"
-
-[[package]]
-name = "futures-task"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd"
-
-[[package]]
-name = "futures-util"
-version = "0.3.34"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc"
-dependencies = [
- "futures-core",
- "futures-task",
- "pin-project-lite",
- "slab",
-]
 
 [[package]]
 name = "generic-array"
@@ -718,12 +700,13 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "js-sys"
-version = "0.3.107"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
+version = "0.3.109"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "4bfb35e2f3354e117b4644a5cb9fc1578b834d6e268726347059cc9315c3e2c8"
 dependencies = [
  "cfg-if",
- "futures-util",
+ "futures-core",
+ "tokio",
  "wasm-bindgen",
 ]
 
@@ -735,9 +718,9 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libm"
@@ -768,9 +751,9 @@ checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
 
 [[package]]
 name = "lock_api"
-version = "0.5.1"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "17f8de828c258d8f0d0d638011335dbf310671c57bff9e66270271ff47f3f92d"
+version = "0.5.3"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "9c2e9904c0e6b364af3b209fc385287bbca4006f0ba37c87cf944b81f64280bc"
 dependencies = [
  "scopeguard",
 ]
@@ -840,9 +823,9 @@ dependencies = [
 
 [[package]]
 name = "moto-rt"
-version = "0.17.9"
+version = "0.17.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4d8ec4efe5d19efe27a3457f7fabf6a9a68f4ea51b8bc21f7ec494f27e74d1ec"
+checksum = "366bae14c126f977fccc76f8cf3ffa49e1ad3b317b1f107ddea0ee66e90cf477"
 
 [[package]]
 name = "nix"
@@ -918,9 +901,9 @@ dependencies = [
 
 [[package]]
 name = "parking_lot"
-version = "0.13.1"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "bf00c6a4f66c5bc3654533d97a003b0b5574adc645b4743676baeb2ee9378c1b"
+version = "0.13.4"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "8e2457778b35db10a909840c24052b815356b2dad6fe7f15fdc19241f6c7663c"
 dependencies = [
  "lock_api",
  "parking_lot_core",
@@ -928,14 +911,14 @@ dependencies = [
 
 [[package]]
 name = "parking_lot_core"
-version = "0.10.1"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "054df8bec0919ec664585bf144d33bef77b1543322358a64dd70eaa8c11b0081"
+version = "0.10.3"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "96e3b13e9995b3a726f1303993251a37d990d243edf02d7b94d6b02165ad92b5"
 dependencies = [
  "libc",
  "redox_syscall",
  "smallvec",
- "windows-link 0.2.1",
+ "windows-link 0.101.0",
 ]
 
 [[package]]
@@ -998,12 +981,12 @@ dependencies = [
 
 [[package]]
 name = "prettyplease"
-version = "0.3.0"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2bfe0f4c752e450fc2faf62654f1c134747922825d5b04ca717b8874f41a40c0"
+checksum = "8028fe432c062400a200c8de24e184a5ef286b7430d4405f5bbf99d03bb1d642"
 dependencies = [
  "proc-macro2",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -1017,16 +1000,16 @@ dependencies = [
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.108"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "6488b7379efc44f65e1e42c754760185f9aa985773685664c1e87d0fe97c5110"
+version = "1.0.112"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "e8210d8a774cfa018146bcc111c1440b9d9ee8572276f9914472a14e047960b1"
 dependencies = [
  "unicode-ident",
 ]
 
 [[package]]
 name = "proptest"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 dependencies = [
  "allocator-api2",
  "bit-set",
@@ -1037,21 +1020,21 @@ dependencies = [
  "num-traits",
  "proptest-macro",
  "rand 0.10.5",
- "rand_chacha 0.10.0",
+ "rand_chacha 0.10.1",
  "rand_xorshift",
  "regex",
  "regex-syntax",
  "rusty-fork",
  "strict-test-support",
  "tempfile",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
  "trybuild",
  "unarray",
 ]
 
 [[package]]
 name = "proptest-derive"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 dependencies = [
  "compiletest_rs",
  "criterion",
@@ -1060,41 +1043,41 @@ dependencies = [
  "proptest-derive-internal",
  "serde_json",
  "strict-test-support",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
 name = "proptest-derive-internal"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 dependencies = [
  "proc-macro2",
  "quote",
  "strict-test-support",
- "syn 3.0.11",
- "thiserror 2.1.0",
+ "syn 3.0.13",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
 name = "proptest-macro"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 dependencies = [
  "prettyplease",
  "proc-macro2",
  "proptest",
  "quote",
  "strict-test-support",
- "syn 3.0.11",
- "thiserror 2.1.0",
+ "syn 3.0.13",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
 name = "proptest-state-machine"
-version = "2.1.0"
+version = "3.0.0-rc.1"
 dependencies = [
  "message-io",
  "proptest",
  "strict-test-support",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
@@ -1105,9 +1088,9 @@ checksum = "a1d01941d82fa2ab50be1e79e6714289dd7cde78eba4c074bc5a4374f650dfe0"
 
 [[package]]
 name = "quote"
-version = "1.0.48"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "ecac88a267cc90290ae8527820d8df4504750f1090df204f8c4c1ad68a8ea2f0"
+version = "1.0.50"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "fbbc9538a006f953be5df3d395d3d8cebd3a09d54976ad0234fc09fb86e11e83"
 dependencies = [
  "proc-macro2",
 ]
@@ -1156,9 +1139,9 @@ dependencies = [
 
 [[package]]
 name = "rand_chacha"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3e6af7f3e25ded52c41df4e0b1af2d047e45896c2f3281792ed68a1c243daedb"
+checksum = "436542124ba846055e06bed3f40c2705a86c310daa8bb89c8304ff34f0e4a69c"
 dependencies = [
  "ppv-lite86",
  "rand_core 0.10.1",
@@ -1271,15 +1254,15 @@ dependencies = [
 
 [[package]]
 name = "rustix"
-version = "1.1.6"
+version = "1.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e5e76742e5294153d4dde1207dbec5bdd81eef6fabdc0d2118babadabfd858aa"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
 dependencies = [
  "bitflags 2.13.2",
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -1342,7 +1325,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -1394,16 +1377,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "slab"
-version = "0.4.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
-
-[[package]]
 name = "smallvec"
-version = "1.16.6"
+version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
+checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "snapbox"
@@ -1441,18 +1418,18 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 
 [[package]]
 name = "strict-nx"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "67694024746a95df827863f76ca046e7dcebe41c4123ba21134b223b379fa4c3"
+version = "0.5.3"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "4e57a7ff68dac5f230545eb3e49d5058823097bc085d92508d717cde96af4efd"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "strict-standard"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "4a1bd9e030a6418a4e802bee81755ba2165414897dbaa80f06e1812edd6fd104"
+version = "0.5.4"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "a9f1000b6bd8a29146503e22004a4691627ae1f4eeb031f9e32d6124a2ca1a82"
 dependencies = [
  "nix 0.32.0",
  "rustix",
@@ -1460,43 +1437,44 @@ dependencies = [
  "strict-system-clock",
  "strict-windows",
  "tempfile",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
+ "zeroize",
 ]
 
 [[package]]
 name = "strict-system-clock"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "4a81066cf39a762b9c776e5e58c4fb345b47989c6319d9251a3546e266c86736"
+version = "0.5.4"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "f1f95d666e1b63d64b063afeaed3e8757c776b19dc819eeb507e5fbbfa982fd4"
 dependencies = [
  "libc",
  "moto-rt",
  "rustix",
  "strict-nx",
  "strict-windows",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
  "xous",
 ]
 
 [[package]]
 name = "strict-test-support"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "30bf5db5b98730002f77eee8c03e948ec9b3201962c2ac79eee82b746277f4e6"
+version = "0.5.4"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "426febe72617c56b07d5e76728689e27cd40f55286cf734243a698e1e4dbac96"
 dependencies = [
  "parking_lot",
  "snapbox",
  "strict-standard",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
 ]
 
 [[package]]
 name = "strict-windows"
-version = "0.2.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "8a5457a575e0b48a8fcae626730991305103649a09b495c8d7e732bd260827c5"
+version = "0.5.4"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "ce6424072e814dfd13e121e8ed7d1b54b09296a36aeca98cfa9bb1fa7d80e259"
 dependencies = [
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
  "windows-sys 0.101.0",
  "winsafe",
 ]
@@ -1547,9 +1525,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.11"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "b52c6c4f95cff967ea1ad2f7266e13b9071816eb856f732d818030223cb8d7b9"
+version = "3.0.13"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "5d427831bcfc2a4bbbf89edd3892cbdfb99b4dbd865362ab56cf15e1e79add73"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1564,7 +1542,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -1630,11 +1608,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.1.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "8f83a0210adfc5cfdd6fb783fccd8c6a81140bc57be95564421d0d66d063fd6a"
+version = "2.1.2"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "1c9b56ae633b56cc2909fa3dd936de922103c728b355ca6abd18efde1b92b461"
 dependencies = [
- "thiserror-impl 2.1.0",
+ "thiserror-impl 2.1.2",
 ]
 
 [[package]]
@@ -1650,13 +1628,13 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.1.0"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "3db372be0c1736bebe8c1918e7b3dccafcc30ca6ee66a644a02506a23eac0fc4"
+version = "2.1.2"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "3fa05df5f88a5ae4a33e696e9c2944940a1d682ceff29e5f9820256963a3e772"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]
@@ -1677,6 +1655,15 @@ checksum = "be4d6b5f19ff7664e8c98d03e2139cb510db9b0a60b55f8e8709b689d939b6bc"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "tokio"
+version = "1.55.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ecb21a858e7bdbe77dd1bc4a733743458aa1264d26f127ee7de297c57de2af1e"
+dependencies = [
+ "pin-project-lite",
 ]
 
 [[package]]
@@ -1705,9 +1692,9 @@ dependencies = [
 
 [[package]]
 name = "toml_edit"
-version = "0.25.21+spec-1.1.0"
+version = "0.25.22+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
+checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
 dependencies = [
  "indexmap",
  "toml_datetime",
@@ -1732,9 +1719,9 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "tracing"
-version = "0.1.44"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
+version = "0.1.47"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "622b1c0dfb65052cc668fa5e71e51c7330f452a3d8f9a9fcb4059e6aedd6fdc4"
 dependencies = [
  "pin-project-lite",
  "tracing-core",
@@ -1742,15 +1729,15 @@ dependencies = [
 
 [[package]]
 name = "tracing-core"
-version = "0.1.37"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+version = "0.1.38"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "a1a38f4f2f0fe8b04b9bf932813ea3d24f46a8ab1a937d468ae9690974e2eed1"
 
 [[package]]
 name = "trybuild"
-version = "1.0.128"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "f6e2e844af86a18c3af1f996dbeebbe75467f3fee09f8a1c26271ba0d05fc5ec"
+version = "1.0.131"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "2e04f92e1937d5becb727080e833816718750da61ac875db9d0228e3c76c8dde"
 dependencies = [
  "chrono",
  "glob",
@@ -1761,16 +1748,16 @@ dependencies = [
  "strict-standard",
  "target-tuple",
  "termcolor",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
  "toml",
  "trybuild-build-directives",
 ]
 
 [[package]]
 name = "trybuild-build-directives"
-version = "1.0.128"
-source = "sparse+https://cargo.snoogans.dev/api/v1/crates/"
-checksum = "121c8f9dcf3fac5a075fa88f28d2973b983347117c962368c00f003e7305be1a"
+version = "1.0.131"
+source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
+checksum = "23c1c917be928e8064b4e2597423175b8595b1e81d59e2f06f2cae1eb40e62a0"
 
 [[package]]
 name = "tungstenite"
@@ -1785,7 +1772,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1",
- "thiserror 2.1.0",
+ "thiserror 2.1.2",
  "url",
  "utf-8",
 ]
@@ -1889,9 +1876,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.130"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
+version = "0.2.132"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "9a9b44e2e9ac4a9e666ef5ebd8ea31bb5201d42c9ffe2577b769aad3889e4674"
 dependencies = [
  "cfg-if",
  "rustversion",
@@ -1901,9 +1888,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.130"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
+version = "0.2.132"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "7ed2f00ca8fff0ffc2494595f7d5c37a03900c91bca139d889a97c7c916ace4d"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -1911,31 +1898,31 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.130"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
+version = "0.2.132"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "7219a892d5ae6665aa272d9a3915b98f0cd09ca3f607e00ba3e4dc47b84f089b"
 dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
  "wasm-bindgen-shared",
 ]
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.130"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
+version = "0.2.132"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "e1ddd66999975e8ed0791c3fc91749418d1b592ef0c20f67a5b6fc92f6111532"
 dependencies = [
  "unicode-ident",
 ]
 
 [[package]]
 name = "web-sys"
-version = "0.3.107"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d7d179596ff5ec0f6de4db64d54011bde6289cc49603d3a6e4ce3f329207ab88"
+version = "0.3.109"
+source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
+checksum = "a2ff644fbbd6fd498a3d05fd37bd7fbab963bae0366756b46f61b33fcb2e5e69"
 dependencies = [
  "js-sys",
  "wasm-bindgen",
@@ -2205,7 +2192,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
  "synstructure",
 ]
 
@@ -2246,9 +2233,15 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
  "synstructure",
 ]
+
+[[package]]
+name = "zeroize"
+version = "1.9.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 
 [[package]]
 name = "zerotrie"
@@ -2280,7 +2273,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.11",
+ "syn 3.0.13",
 ]
 
 [[package]]

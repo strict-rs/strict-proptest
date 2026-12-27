@@ -8,6 +8,8 @@
 
 //! Native protocol checks for completed timeouts and rejected replay records.
 
+use core::error::Error as _;
+use core::str::Utf8Error;
 #[cfg(feature = "timeout")]
 use std::cell::Cell;
 #[cfg(feature = "timeout")]
@@ -19,6 +21,7 @@ use strict_test_support::PredicateFailure;
 use strict_test_support::ensure_that;
 
 use super::*;
+use crate::std_facade::format;
 use crate::std_facade::vec;
 #[cfg(feature = "timeout")]
 use crate::strategy::Just;
@@ -46,6 +49,12 @@ type InterruptionRoundTrip = (Interruption, DecodedInterruption);
 type DecodedInterruption = Result<(Vec<u8>, Interruption), ReplayError>;
 /// Rejected wire bytes, the expected protocol error, and the actual native decode.
 type RejectedInterruption = (Vec<u8>, ReplayError, DecodedInterruption);
+/// The exact bytes and the native result for a panic message rejected by the decoder.
+type InvalidText = (Vec<u8>, DecodedInterruption);
+/// A frame and its exact version-one wire encoding.
+type FrameBytes = (Frame, Vec<u8>);
+/// Native outcomes of decoding the three pointer-width fields at the wire maximum.
+type WideFields = (Result<Frame, ReplayError>, Result<Frame, ReplayError>, DecodedInterruption);
 /// Control-record results and all remaining finalization failures.
 type Controls = (Result<bool, ChannelError>, Result<(), ChannelError>, Vec<ChannelError>);
 /// Ordered control observations and any failures left for finalization.
@@ -56,6 +65,9 @@ type RejectedEvaluation = (Vec<Frame>, Replayed, u32);
 /// Own fixture failures separately from observed protocol failures.
 #[derive(Debug, thiserror::Error)]
 enum FixtureFailure<S> {
+  /// The result codec rejected the test input.
+  #[error(transparent)]
+  Codec(#[from] CodecFailure),
   /// Native stream fixture construction failed.
   #[error(transparent)]
   Io(#[from] io::Error),
@@ -165,14 +177,92 @@ fn malformed_interruption_payloads_keep_distinct_protocol_errors() -> Check<Vec<
 }
 
 #[test]
-fn invalid_panic_text_preserves_the_native_utf8_failure() -> Check<DecodedInterruption> {
-  let mut encoded = Vec::from(0_u64.to_le_bytes());
-  encoded.extend([0, 255]);
-  let decoded = decode_interruption(&encoded).map(|(case, status)| (case.to_vec(), status));
+fn invalid_panic_text_preserves_the_native_utf8_failure() -> Check<[InvalidText; 3]> {
+  let cases: [&[u8]; 3] = [b"\xff", b"ok\xff", b"ok\xe2\x82"];
+  let rejected = cases.map(|text| {
+    let mut encoded = Vec::from(0_u64.to_le_bytes());
+    encoded.push(0);
+    encoded.extend_from_slice(text);
+    let decoded = decode_interruption(&encoded).map(|(case, status)| (case.to_vec(), status));
+    (encoded, decoded)
+  });
   ensure_that(
-    decoded,
-    "invalid transported panic text retains the native UTF-8 error",
-    |observed| matches!(observed, Err(ReplayError::Encoding(error)) if error.valid_up_to() == 0 && error.error_len() == Some(1)),
+    rejected,
+    "preserve the invalid byte offset and distinguish an incomplete code point from an invalid byte",
+    |observed| {
+      observed
+        .iter()
+        .zip([(0, Some(1)), (2, Some(1)), (2, None)])
+        .all(|(sample, expected)| {
+          let Err(error @ ReplayError::Encoding(cause)) = sample.1 else {
+            return false;
+          };
+          (cause.valid_up_to(), cause.error_len()) == expected
+            && error.source().and_then(|source| source.downcast_ref::<Utf8Error>()) == Some(&cause)
+        })
+    },
+  )
+  .map(drop)
+  .map_err(Box::new)
+}
+
+#[test]
+fn frames_keep_the_version_one_field_order_and_widths() -> Result<(), FixtureFailure<FrameBytes>> {
+  let frame = Frame {
+    kind:    RETURN,
+    id:      EvaluationId(0x1234),
+    origin:  CaseOrigin::Shrink,
+    payload: vec![0, 0x80, 0xff],
+  };
+  let mut encoded = Vec::new();
+  frame.write(&mut encoded)?;
+  // Tag, little-endian evaluation ID, origin, little-endian payload length, and raw bytes.
+  let expected = [2, 0x34, 0x12, 0, 0, 0, 0, 0, 0, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0xff];
+  ensure_that(
+    (frame, encoded),
+    "a compatible reader must see the original frame layout",
+    |observed| observed.1 == expected,
+  )
+  .map(drop)
+  .map_err(|failure| FixtureFailure::Observation(Box::new(failure)))
+}
+
+#[test]
+fn wire_maximum_distinguishes_unrepresentable_sizes_from_missing_bytes() -> Check<WideFields> {
+  let largest = u64::MAX.to_le_bytes();
+  let mut id_bytes = vec![RETURN];
+  id_bytes.extend_from_slice(&largest);
+  id_bytes.push(0);
+  id_bytes.extend_from_slice(&0_u64.to_le_bytes());
+  let mut length_bytes = vec![RETURN];
+  length_bytes.extend_from_slice(&0_u64.to_le_bytes());
+  length_bytes.push(0);
+  length_bytes.extend_from_slice(&largest);
+  let observed = (
+    Frame::decode(&mut id_bytes.as_slice()),
+    Frame::decode(&mut length_bytes.as_slice()),
+    decode_interruption(&largest).map(|(case, status)| (case.to_vec(), status)),
+  );
+  ensure_that(
+    observed,
+    "validate the field width before consuming the declared payload",
+    |decoded| match usize::try_from(u64::MAX) {
+      Ok(maximum) => {
+        matches!(decoded.0, Ok(ref frame) if frame.id == EvaluationId(maximum) && frame.payload.is_empty())
+          && matches!(decoded.1, Err(ReplayError::Truncated))
+          && matches!(decoded.2, Err(ReplayError::Truncated))
+      }
+      Err(source) => {
+        let expected = |field| ReplayError::Length {
+          field,
+          value: ReplayValue::Wire(u64::MAX),
+          source,
+        };
+        decoded.0.as_ref().err() == Some(&expected(ReplayField::EvaluationId))
+          && decoded.1.as_ref().err() == Some(&expected(ReplayField::PayloadLength))
+          && decoded.2.as_ref().err() == Some(&expected(ReplayField::InterruptedCaseLength))
+      }
+    },
   )
   .map(drop)
   .map_err(Box::new)
@@ -336,6 +426,97 @@ fn incomplete_evaluation_never_admits_a_parent_callback() -> Check<(Replayed, Re
   )
   .map(drop)
   .map_err(Box::new)
+}
+
+/// Replay at the wire timeout boundary, including codec entry and restored state.
+#[derive(Debug)]
+struct TimedRecord {
+  /// The full wire quantity before conversion.
+  timeout:  u64,
+  /// Native channel result, including the original conversion cause on failure.
+  result:   Replayed,
+  /// Candidate after the replay attempt.
+  case:     u32,
+  /// Number of calls to the result decoder.
+  decodes:  usize,
+  /// Regenerated and transported cases observed by the restore hook.
+  restored: Option<(u32, u32)>,
+}
+
+#[test]
+fn timed_return_checks_timeout_width_before_decoding_or_restoring_the_case() -> Result<(), FixtureFailure<Vec<TimedRecord>>> {
+  let elapsed = 4_294_967_297_u64;
+  let result = NumberCodec::default().encode(
+    &17,
+    &Ok(Subject {
+      value: 23, process: 73
+    }),
+  )?;
+  let mut records = Vec::new();
+  for timeout in [4_294_967_295_u64, 4_294_967_296] {
+    let mut payload = Vec::from(timeout.to_le_bytes());
+    payload.extend_from_slice(&elapsed.to_le_bytes());
+    payload.extend_from_slice(&result);
+    let mut codec = NumberCodec::default();
+    let frames = [
+      Frame {
+        payload: codec.encode_case(&9)?,
+        ..control_frame(START)
+      },
+      Frame {
+        payload,
+        ..control_frame(TIMED_RETURN)
+      },
+    ];
+    let mut case = 9;
+    let replayed = ForkChannel::new(&mut codec, journal(frames), None, None).replay(EvaluationId(0), &mut case, CaseOrigin::Shrink);
+    records.push(TimedRecord {
+      timeout,
+      result: replayed,
+      case,
+      decodes: codec.decodes,
+      restored: codec.restored,
+    });
+  }
+  ensure_that(
+    records,
+    "the largest timeout restores the completed result, but overflow precedes both codec calls and leaves the case intact",
+    |observed| {
+      let [ref accepted, ref rejected] = *observed.as_slice() else {
+        return false;
+      };
+      let Ok(Some(EvaluationOutcome::TimedOut {
+        result: Ok(ref returned),
+        timeout_ms,
+        elapsed_ms,
+      })) = accepted.result
+      else {
+        return false;
+      };
+      let Err(ExecutionError::Protocol(
+        error @ ReplayError::Length {
+          field: ReplayField::TimeoutMillis,
+          value: ReplayValue::Wire(encoded),
+          source: cause,
+        },
+      )) = rejected.result
+      else {
+        return false;
+      };
+      timeout_ms == u32::MAX
+        && u64::from(timeout_ms) == accepted.timeout
+        && elapsed_ms == elapsed
+        && (returned.value, returned.process) == (23, 73)
+        && (accepted.case, accepted.decodes, accepted.restored) == (17, 1, Some((9, 17)))
+        && encoded == rejected.timeout
+        && u32::try_from(rejected.timeout) == Err(cause)
+        && error.source().and_then(|source| source.downcast_ref::<TryFromIntError>()) == Some(&cause)
+        && format!("{error}") == format!("cannot decode timeout in milliseconds 4294967296: {cause}")
+        && (rejected.case, rejected.decodes, rejected.restored) == (9, 0, None)
+    },
+  )
+  .map(drop)
+  .map_err(|failure| FixtureFailure::Observation(Box::new(failure)))
 }
 
 /// File owner, original child result, parent reconstruction, and parent callback count.

@@ -310,7 +310,7 @@ impl<V, F, R> Execution<V> for LegacyExecution<F, R>
 where
   V: fmt::Debug,
   F: Fn(V) -> TestCaseResult,
-  R: Iterator<Item = TestCaseResult>,
+  R: ExactSizeIterator<Item = TestCaseResult>,
 {
   type Failure = Reason;
   type Error = Reason;
@@ -318,13 +318,7 @@ where
   fn evaluate(&mut self, runner: &TestRunner, _: &mut V, input: V, origin: CaseOrigin) -> Result<CaseVerdict<Reason>, Reason> {
     Ok(
       match call_test(
-        runner,
-        input,
-        &self.test_fn,
-        &mut self.replay,
-        &mut self.cache,
-        &mut self.output,
-        origin == CaseOrigin::Persisted,
+        runner, input, &self.test_fn, &mut self.replay, &mut self.cache, &mut self.output, origin,
       ) {
         Ok(passed) => CaseVerdict::Passed(passed),
         Err(TestCaseError::Reject(reason)) => CaseVerdict::Rejected(reason),
@@ -447,64 +441,12 @@ fn record_abrupt_child_failure(
   Ok(())
 }
 
-/// Run one already-generated `case` through the test closure (`no_std`
-/// path).
-///
-/// Consults the fork-replay iterator and the result cache before
-/// invoking `test_fn`, tagging the success with the kind that decides
-/// whether it counts toward `cases`. Skips the panic-catching, timeout,
-/// and fork-output handling of the `std` path.
-#[cfg(not(feature = "std"))]
+/// Match each uncached case to exactly one recorded or live callback.
+/// A child writes no result marker for a cache hit. Rebuild the cache from
+/// replayed outcomes so a repeated input cannot consume the next case's marker.
 #[allow(
   clippy::single_call_fn,
-  reason = "preserve the platform-specific legacy callback, cache and replay boundary behind its execution adapter"
-)]
-fn call_test<V, F, R>(
-  _runner: &TestRunner,
-  case: V,
-  test_fn: &F,
-  replay_from_fork: &mut R,
-  result_cache: &mut LegacyCache,
-  _: &mut ForkOutput,
-  is_from_persisted_seed: bool,
-) -> TestCaseResultV2
-where
-  V: fmt::Debug,
-  F: Fn(V) -> TestCaseResult,
-  R: Iterator<Item = TestCaseResult>,
-{
-  if let Some(result) = replay_from_fork.next() {
-    return result.map(|()| TestCaseOk::ReplayFromForkSuccess);
-  }
-
-  let cache_key = result_cache.key(&ResultCacheKey::new(&case));
-  if let Some(result) = result_cache.get(cache_key) {
-    return result.clone().map(|()| TestCaseOk::CacheHitSuccess);
-  }
-
-  let result = test_fn(case);
-  result_cache.put(cache_key, &result);
-  result.map(|()| {
-    if is_from_persisted_seed {
-      TestCaseOk::PersistedCaseSuccess
-    } else {
-      TestCaseOk::NewCaseSuccess
-    }
-  })
-}
-
-/// Run one already-generated `case` through the test closure (`std`
-/// path).
-///
-/// Replays a fork step if one is pending, else pings the fork file,
-/// checks the result cache, and runs the closure inside a scoped panic
-/// hook and `catch_unwind` (converting a panic into `TestCaseError::Fail`
-/// and, under `timeout`, failing a case that ran too long). Tags the
-/// success with the kind that decides whether it counts toward `cases`.
-#[cfg(feature = "std")]
-#[allow(
-  clippy::single_call_fn,
-  reason = "preserve the legacy callback, cache, panic and timeout boundary behind its execution adapter"
+  reason = "keep the legacy cache and marker stream aligned before classifying a case verdict"
 )]
 fn call_test<V, F, R>(
   runner: &TestRunner,
@@ -513,35 +455,48 @@ fn call_test<V, F, R>(
   replay_from_fork: &mut R,
   result_cache: &mut LegacyCache,
   fork_output: &mut ForkOutput,
-  is_from_persisted_seed: bool,
+  origin: CaseOrigin,
 ) -> TestCaseResultV2
 where
   V: fmt::Debug,
   F: Fn(V) -> TestCaseResult,
-  R: Iterator<Item = TestCaseResult>,
+  R: ExactSizeIterator<Item = TestCaseResult>,
 {
-  #[cfg(feature = "timeout")]
-  let timeout = runner.config.timeout();
-
-  if let Some(result) = replay_from_fork.next() {
-    return result.map(|()| TestCaseOk::ReplayFromForkSuccess);
-  }
-
-  // Now that we're about to start a new test (as far as the replay system is
-  // concerned), ping the replay file so the parent process can determine
-  // that we made it this far.
   #[cfg(feature = "fork")]
-  fork_output.ping().map_err(TestCaseError::fail)?;
+  if replay_from_fork.len() == 0 {
+    fork_output.ping().map_err(TestCaseError::fail)?;
+  }
   #[cfg(not(feature = "fork"))]
   let _: &mut ForkOutput = fork_output;
-
-  verbose_message!(runner, TRACE, "Next test input: {:?}", case);
-
   let cache_key = result_cache.key(&ResultCacheKey::new(&case));
   if let Some(result) = result_cache.get(cache_key) {
     verbose_message!(runner, TRACE, "Test input hit cache, skipping execution");
     return result.clone().map(|()| TestCaseOk::CacheHitSuccess);
   }
+  if let Some(replayed) = replay_from_fork.next() {
+    result_cache.put(cache_key, &replayed);
+    return replayed.map(|()| origin.success(TestCaseOk::ReplayFromForkSuccess));
+  }
+  verbose_message!(runner, TRACE, "Next test input: {:?}", case);
+  #[cfg(feature = "std")]
+  let result = invoke_legacy(runner, case, test_fn);
+  #[cfg(not(feature = "std"))]
+  let result = test_fn(case);
+  result_cache.put(cache_key, &result);
+  #[cfg(feature = "fork")]
+  fork_output.append(&result).map_err(TestCaseError::fail)?;
+  result.map(|()| origin.success(TestCaseOk::NewCaseSuccess))
+}
+
+/// Supervise a live callback and retain the legacy panic and timeout reasons.
+#[cfg(feature = "std")]
+#[allow(
+  clippy::single_call_fn,
+  reason = "isolate standard-library unwinding and elapsed-time checks from the shared case walk"
+)]
+fn invoke_legacy<V>(runner: &TestRunner, case: V, test_fn: &impl Fn(V) -> TestCaseResult) -> TestCaseResult {
+  #[cfg(feature = "timeout")]
+  let timeout = runner.config.timeout();
 
   #[cfg(feature = "timeout")]
   let time_start = Instant::now();
@@ -575,9 +530,6 @@ where
   #[cfg(not(feature = "timeout"))]
   let final_result = test_result;
 
-  result_cache.put(cache_key, &final_result);
-  #[cfg(feature = "fork")]
-  fork_output.append(&final_result).map_err(TestCaseError::fail)?;
   match final_result {
     Ok(()) => verbose_message!(runner, TRACE, "Test case passed"),
     Err(TestCaseError::Reject(ref reason)) => {
@@ -588,13 +540,7 @@ where
     }
   }
 
-  final_result.map(|()| {
-    if is_from_persisted_seed {
-      TestCaseOk::PersistedCaseSuccess
-    } else {
-      TestCaseOk::NewCaseSuccess
-    }
-  })
+  final_result
 }
 
 /// The whole-test outcome for a run over strategy `S`: `Ok(())`, or a
@@ -921,7 +867,7 @@ impl TestRunner {
     &mut self,
     strategy: &S,
     test_fn: impl Fn(S::Value) -> TestCaseResult,
-    replay_from_fork: impl Iterator<Item = TestCaseResult>,
+    replay_from_fork: impl ExactSizeIterator<Item = TestCaseResult>,
     fork_output: ForkOutput,
   ) -> TestRunResult<S> {
     let mut execution = LegacyExecution {
@@ -949,12 +895,9 @@ impl TestRunner {
     X: Execution<S::Value>,
   {
     let old_rng = self.rng.clone();
-    let persisted_failure_seeds: Vec<PersistedSeed> = self
-      .config
-      .failure_persistence
-      .as_ref()
-      .map(|persistence| persistence.load_persisted_failures2(self.config.source_file))
-      .unwrap_or_default();
+    let persisted_failure_seeds: Vec<PersistedSeed> = self.config.failure_persistence.as_ref().map_or_else(Vec::new, |persistence| {
+      persistence.load_persisted_failures2(self.config.source_file)
+    });
     for PersistedSeed(seed) in persisted_failure_seeds.into_iter().rev() {
       self.rng.set_seed(seed);
       let result = self.gen_and_run_case(strategy, execution, CaseOrigin::Persisted);
@@ -1844,6 +1787,7 @@ mod test {
 #[cfg(all(feature = "fork", feature = "timeout"))]
 mod timeout_tests {
   use std::boxed::Box;
+  use std::cell::Cell;
   use std::env;
   use std::fmt;
   use std::io;
@@ -1863,9 +1807,19 @@ mod timeout_tests {
   use super::TestError;
   use super::TestRunner;
   use super::runner_test_config;
+  use crate::num::u32 as num_u32;
   use crate::num::u64 as num_u64;
   use crate::strategy::Just;
   use crate::strategy::Strategy as _;
+  use crate::test_runner::FailurePersistence as _;
+  use crate::test_runner::MapFailurePersistence;
+  use crate::test_runner::PersistedSeed;
+  use crate::test_runner::ResultCache;
+  use crate::test_runner::RngAlgorithm;
+  use crate::test_runner::Seed;
+  use crate::test_runner::TestRng;
+  use crate::test_runner::basic_result_cache;
+  use crate::test_runner::noop_result_cache;
 
   /// Test identity inherited by the watchdog child and any nested runner forks.
   const WATCHDOG_CHILD: &str = "_PROPTEST_TEST_WATCHDOG";
@@ -1877,6 +1831,8 @@ mod timeout_tests {
   );
   /// The runner and its complete legacy shrinking outcome.
   type ShrinkRun = (TestRunner, Result<(), TestError<u64>>);
+  /// Parent state, its reported counterexample, and any local callback invocations.
+  type RegressionRun = (TestRunner, Result<(), TestError<u32>>, u32);
 
   /// Each process returns the evidence it owns at the ordinary test boundary.
   enum WatchdogEvidence<A> {
@@ -1981,6 +1937,128 @@ mod timeout_tests {
       })
     })
     .map(drop)
+  }
+
+  #[test]
+  fn persisted_failure_in_fork_is_reported() -> Result<(), impl fmt::Debug> {
+    within_watchdog(rusty_fork_test_name!(persisted_failure_in_fork_is_reported), || {
+      let config = Config {
+        max_shrink_iters: 32,
+        ..persisted_config(
+          concat!(module_path!(), "::persisted_failure_in_fork_is_reported"),
+          Seed::ChaCha([7; 32]),
+        )
+      };
+      check_persisted_failure(config, Duration::ZERO)
+    })
+    .map(drop)
+  }
+
+  #[test]
+  fn persisted_timeout_in_fork_is_reported() -> Result<(), impl fmt::Debug> {
+    within_watchdog(rusty_fork_test_name!(persisted_timeout_in_fork_is_reported), || {
+      let config = Config {
+        timeout: 100,
+        max_shrink_iters: 3,
+        ..persisted_config(
+          concat!(module_path!(), "::persisted_timeout_in_fork_is_reported"),
+          Seed::ChaCha([7; 32]),
+        )
+      };
+      check_persisted_failure(config, Duration::from_secs(10))
+    })
+    .map(drop)
+  }
+
+  /// Only the saved case can run unless the caller requests fresh cases too.
+  fn persisted_config(name: &'static str, seed: Seed) -> Config {
+    let mut persistence = MapFailurePersistence::default();
+    persistence.save_persisted_failure2(Some(name), PersistedSeed(seed), &());
+    Config {
+      cases: 0,
+      fork: true,
+      failure_persistence: Some(Box::new(persistence)),
+      source_file: Some(name),
+      test_name: Some(name),
+      rng_algorithm: RngAlgorithm::ChaCha,
+      ..runner_test_config()
+    }
+  }
+
+  /// Observe a saved failure through child termination and parent reconstruction.
+  fn check_persisted_failure(config: Config, delay: Duration) -> Result<RegressionRun, Box<PredicateFailure<RegressionRun>>> {
+    let mut runner = TestRunner::new(config);
+    let calls = Cell::new(0_u32);
+    let result = runner.run(&(0_u32..1000), |_| {
+      calls.set(calls.get().saturating_add(1));
+      if !delay.is_zero() {
+        thread::sleep(delay);
+      }
+      Err(TestCaseError::fail("saved regression"))
+    });
+    ensure_that((runner, result, calls.get()), "a saved failure terminates replay without a fresh case or parent callback", |observed| {
+      observed.2 == 0 && observed.0.successes == 0
+        && matches!(observed.1, Err(TestError::Fail(ref reason, candidate)) if reason.message() == "failed in other process" && (!delay.is_zero() || candidate == 0))
+    })
+    .map_err(Box::new)
+  }
+
+  #[test]
+  fn saved_pass_cannot_hide_the_first_fresh_failure() -> Result<(), impl fmt::Debug> {
+    within_watchdog(rusty_fork_test_name!(saved_pass_cannot_hide_the_first_fresh_failure), || {
+      check_fresh_failure(
+        concat!(module_path!(), "::saved_pass_cannot_hide_the_first_fresh_failure"),
+        noop_result_cache,
+        9,
+        [9; 4],
+      )
+    })
+    .map(drop)
+  }
+
+  #[test]
+  fn cached_pass_cannot_consume_the_next_failure_marker() -> Result<(), impl fmt::Debug> {
+    within_watchdog(rusty_fork_test_name!(cached_pass_cannot_consume_the_next_failure_marker), || {
+      check_fresh_failure(
+        concat!(module_path!(), "::cached_pass_cannot_consume_the_next_failure_marker"),
+        basic_result_cache,
+        7,
+        [7, 7, 0, 0],
+      )
+    })
+    .map(drop)
+  }
+
+  /// The saved word is four sevens. The first fresh word has four bytes,
+  /// and the next has two with zero extension after the pass-through split.
+  fn check_fresh_failure(
+    name: &'static str,
+    result_cache: fn() -> Box<dyn ResultCache>,
+    byte: u8,
+    failing: [u8; 4],
+  ) -> Result<RegressionRun, Box<PredicateFailure<RegressionRun>>> {
+    let config = Config {
+      cases: 1,
+      max_shrink_iters: 0,
+      result_cache,
+      rng_algorithm: RngAlgorithm::PassThrough,
+      ..persisted_config(name, Seed::from_bytes(RngAlgorithm::PassThrough, &[7; 4]))
+    };
+    let mut runner = TestRunner::new_with_rng(config, TestRng::from_seed(RngAlgorithm::PassThrough, &[byte; 32]));
+    let calls = Cell::new(0_u32);
+    let result = runner.run(&num_u32::ANY, |candidate| {
+      calls.set(calls.get().saturating_add(1));
+      if candidate == u32::from_le_bytes([7; 4]) {
+        Ok(())
+      } else {
+        Err(TestCaseError::fail("fresh failure"))
+      }
+    });
+    ensure_that((runner, result, calls.get()), "only a fresh uncached pass consumes the budget", |observed| {
+      observed.2 == 0 && observed.0.successes == 0
+        && matches!(observed.1, Err(TestError::Fail(ref reason, candidate)) if candidate == u32::from_le_bytes(failing) && reason.message() == "failed in other process")
+    })
+    .map_err(Box::new)
   }
 
   #[test]

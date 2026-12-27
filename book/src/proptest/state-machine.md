@@ -1,6 +1,10 @@
 # State Machine testing
 
-The state machine testing support is available in the `proptest-state-machine` crate.
+Add the runtime and state-machine library from the same source. They share strategy types, the typed runner, and its result types.
+
+```sh
+cargo add --dev --registry cargo-strict proptest proptest-state-machine
+```
 
 ## When to use State Machine testing?
 

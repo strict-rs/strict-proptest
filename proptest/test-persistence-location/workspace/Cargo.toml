@@ -1,4 +1,10 @@
 [workspace]
 members = ["member"]
+resolver = "3"
 # Ensure that proptest itself is not dragged in as part of the workspace
 exclude = ["../..", "../../.."]
+
+[patch.crates-io]
+proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
+quote = { version = "1.0.50", registry = "cargo-upgrade" }
+syn = { version = "3.0.13", registry = "cargo-upgrade" }

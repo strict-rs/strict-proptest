@@ -23,6 +23,16 @@ pub enum CaseOrigin {
   Shrink,
 }
 
+impl CaseOrigin {
+  /// A saved seed is outside the fresh case budget even when replayed by the parent.
+  pub(super) const fn success(self, evaluated: TestCaseOk) -> TestCaseOk {
+    match self {
+      Self::Persisted => TestCaseOk::PersistedCaseSuccess,
+      Self::Generated | Self::Shrink => evaluated,
+    }
+  }
+}
+
 /// A property decision consumed by the shrink algorithm, separate from payload ownership.
 pub(super) enum CaseVerdict<F> {
   /// The case passed with the indicated counting semantics.

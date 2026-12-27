@@ -2,10 +2,10 @@
 
 ## Cargo
 
-To the `[dev-dependencies]` section of your `Cargo.toml`, add
+Add the runtime and derive to the project's development dependencies. The generated code refers to `proptest` in the consuming crate.
 
-```toml
-proptest-derive = "0.8.0"
+```sh
+cargo add --dev --registry cargo-strict proptest proptest-derive
 ```
 
 In a Rust 2015 crate, you must add
@@ -18,8 +18,7 @@ to the top of the crate.
 
 ### About Versioning
 
-`proptest-derive` is currently experimental and has its own version. Once it is
-more stable, it will be versioned in lock-step with the main `proptest` crate.
+The strict runtime and derive share a workspace version. `proptest-derive` selects the matching `proptest-derive-internal` implementation at its exact release version.
 
 ## Using derive
 

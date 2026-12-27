@@ -2,7 +2,7 @@
 
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- The strict release requires Rust `1.100` and uses the `cargo-strict` registry.
 - `prop_state_machine!` returns `StateMachinePropertyResult<M>` through the strict runner. Falsifications carry the minimized native state/transition/counter tuple and matching concrete sequential failure. Default runs use deterministic `STRICT_TEST_SEED` behavior and disable regression-file persistence.
 - `StateMachineTest` declares `Failure`, `TransitionEvidence`, and `InvariantEvidence`. `apply` returns the next SUT with its evidence; `check_invariants` returns concrete invariant evidence. `test_sequential` preserves ordered observations, partial checks, driver-owned states, the failed hook, and the unattempted transition iterator.
 - The model still advances before SUT application, the seen counter increments before application, hook failures short-circuit, and teardown runs only after successful transitions. Consuming hooks own preservation of resources in their concrete failure types.

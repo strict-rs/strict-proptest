@@ -2,7 +2,7 @@
 
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- The strict release requires Rust `1.100` and uses the `cargo-strict` registry for both the macro and its exact implementation dependency.
 
 ### Bug Fixes
 

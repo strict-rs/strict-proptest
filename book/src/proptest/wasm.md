@@ -4,16 +4,10 @@ As of 0.9.2, it is possible to compile proptest on `wasm` targets. Please note
 that this is **highly experimental** and has not been subject to any
 substantial amount of testing.
 
-In `cargo.toml`, write something like
+Enable `std` explicitly and leave the default features disabled. WebAssembly targets lack the process forking support selected by the defaults.
 
-```toml
-[dev-dependencies.proptest]
-version = "$proptestVersion"
-# The default feature set includes things like process forking which are not
-# supported in Web Assembly.
-default-features = false
-# Enable using the `std` crate.
-features = ["std"]
+```sh
+cargo add --dev --registry cargo-strict proptest --no-default-features --features std
 ```
 
 A few APIs are unavailable on `wasm` targets (beyond those which are removed by

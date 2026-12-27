@@ -13,9 +13,9 @@
 # installed `template` binary instead.
 stask = ["run", "--manifest-path", "stask/Cargo.toml", "--target-dir", "target", "--quiet", "--"]
 
-# Low-level primitives used by both stask and humans.
+# Low-level Cargo primitives retained for direct diagnostic use.
 xtest   = ["test",   "--workspace", "--all-targets", "--all-features"]
-xcheck  = ["check",  "--workspace", "--all-targets", "--all-features", "--locked"]
+xcheck  = ["check",  "--workspace", "--all-targets", "--all-features"]
 xclippy = ["clippy", "--workspace", "--all-targets", "--all-features"]
 xdoc    = ["doc",    "--workspace", "--all-features", "--no-deps"]
 xbuild  = ["build",  "--workspace", "--all-targets", "--all-features", "--release"]

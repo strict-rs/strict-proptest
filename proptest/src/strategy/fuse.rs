@@ -116,6 +116,13 @@ impl<T: ValueTree> Fuse<T> {
   }
 }
 
+/// Stop repeating an exhausted move. Progress reopens the opposite direction.
+fn guarded_step(enabled: &mut bool, reverse: &mut bool, step: impl FnOnce() -> bool) -> bool {
+  *enabled = *enabled && step();
+  *reverse |= *enabled;
+  *enabled
+}
+
 impl<T: ValueTree> ValueTree for Fuse<T> {
   type Value = T::Value;
 
@@ -124,31 +131,11 @@ impl<T: ValueTree> ValueTree for Fuse<T> {
   }
 
   fn simplify(&mut self) -> bool {
-    if self.may_simplify {
-      if self.inner.simplify() {
-        self.may_complicate = true;
-        true
-      } else {
-        self.may_simplify = false;
-        false
-      }
-    } else {
-      false
-    }
+    guarded_step(&mut self.may_simplify, &mut self.may_complicate, || self.inner.simplify())
   }
 
   fn complicate(&mut self) -> bool {
-    if self.may_complicate {
-      if self.inner.complicate() {
-        self.may_simplify = true;
-        true
-      } else {
-        self.may_complicate = false;
-        false
-      }
-    } else {
-      false
-    }
+    guarded_step(&mut self.may_complicate, &mut self.may_simplify, || self.inner.complicate())
   }
 }
 

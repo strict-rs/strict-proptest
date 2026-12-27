@@ -2,17 +2,11 @@
 
 # Proptest
 
-[![Build Status](https://github.com/proptest-rs/proptest/actions/workflows/rust.yml/badge.svg)](https://github.com/proptest-rs/proptest/actions)
-[![](https://img.shields.io/crates/v/proptest.svg)](https://crates.io/crates/proptest)
-[![](https://img.shields.io/website/https/proptest-rs.github.io/proptest.svg)][book]
-[![](https://docs.rs/proptest/badge.svg)][api-docs]
-
-[book]: https://proptest-rs.github.io/proptest/intro.html
-[api-docs]: https://docs.rs/proptest/latest/proptest/
+The `cargo-strict` package includes the [typed property runner](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/strict.md). Use it to inspect the minimized counterexample, the original assertion failure, and the evaluations that led to it.
 
 ## Book
 
-A detailed introduction to proptest can be found in the [book](https://proptest-rs.github.io/proptest/)
+Start with the [Proptest Book](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/SUMMARY.md). To read the API reference for this fork, run `cargo doc --workspace --all-features --no-deps` in the checkout and open `target/doc/proptest/index.html`.
 
 ## Introduction
 
@@ -24,22 +18,13 @@ minimal test case to reproduce the problem. Unlike QuickCheck, generation
 and shrinking is defined on a per-value basis instead of per-type, which
 makes it more flexible and simplifies composition.
 
-### Status of this crate
+### Choose a package
 
-The crate is fairly close to being feature-complete and has not seen
-substantial architectural changes in quite some time. At this point, it mainly
-sees passive maintenance.
-
-See the [changelog](https://github.com/proptest-rs/proptest/blob/main/proptest/CHANGELOG.md)
-for a full list of substantial historical changes, breaking and otherwise.
+Use `cargo-strict` for `proptest::strict`, typed property results, and the checked state-machine runner. The `cargo-upgrade` packages follow the upstream API. Keep the runner, derives, and strategies on the same source so their trait implementations apply to your types. See the [changelog](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/CHANGELOG.md) for API changes.
 
 ### MSRV
 
-The current MSRV of this crate is 1.96. The MSRV is guaranteed to not exceed
-`<current stable release> - 7`, though in practice it may be lower than this -
-your mileage may vary. If we change this policy in a backwards incompatible way
-(e.g. changing it to `<current stable release> - 1`), this constitutes a
-breaking change, and would be a major version bump (e.g. 1.1 -> 2.0).
+The strict packages use Rust 2024 and require Rust `1.100` or newer. Native `unstable` and `f16` APIs require nightly. Enabling `alt-stable` selects the stable substitutes, including in an all-features build.
 
 ### What is property testing?
 
@@ -93,11 +78,10 @@ Tests pass, deploy to production! But now your application starts crashing,
 and people are upset that you moved Christmas to February. Maybe we need to
 be a bit more thorough.
 
-In `Cargo.toml`, add
+Configure access to `cargo-strict` and add the test dependency in your project.
 
-```toml
-[dev-dependencies]
-proptest = "1.11.0"
+```sh
+cargo add --dev --registry cargo-strict proptest
 ```
 
 Now we can add some property tests to our date parser. But how do we test
@@ -138,7 +122,7 @@ thread 'main' panicked at 'Test failed: byte index 4 is not a char boundary; it 
 If we look at the top directory after the test fails, we'll see a new
 `proptest-regressions` directory, which contains some files corresponding to
 source files containing failing test cases. These are [_failure
-persistence_](https://proptest-rs.github.io/proptest/proptest/failure-persistence.html)
+persistence_](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/failure-persistence.md)
 files. The first thing we should do is add these to source control.
 
 ```text
@@ -325,12 +309,16 @@ the test passes.
 
 The `proptest!` macro has some additional syntax, including for setting
 configuration for things like the number of test cases to generate. See its
-[documentation](https://docs.rs/proptest/latest/proptest/macro.proptest.html)
+[documentation](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/src/sugar.rs)
 for more details.
 
 ### Panic-free properties with `proptest::strict`
 
-This fork also provides the panic-free `proptest::strict` module (feature `strict-test`, enabled by default). Property closures return `Result<A, E>` and the runner returns a typed `PropertyResult`: successful subjects and concrete failures remain intact, with the minimized native counterexample in `PropertyCause::Falsified`. In-process evidence may borrow data and need not implement `Clone`, `Send`, `Sync`, or serialization traits. Default strict runs use deterministic seeds selected by `STRICT_TEST_SEED` and disable regression-file persistence; explicitly supplied configurations preserve their persistence and seed choices. Forked execution uses an explicit `PropertyTransport`. The book's [Strict property tests](https://proptest-rs.github.io/proptest/proptest/strict.html) chapter covers assertions, reports, configuration, and `#[property_test]`.
+The `strict-test` feature enables `proptest::strict` by default. A property returns `Result<A, E>`. The runner's `PropertyResult` retains successful subjects and concrete failures. On falsification, `PropertyCause::Falsified` pairs the minimized native input with the failure from that evaluation. In-process evidence may borrow data and needs no `Clone`, `Send`, `Sync`, or serialization bounds.
+
+Default strict runs use deterministic seeds selected by `STRICT_TEST_SEED` and disable regression-file persistence. Explicit configurations retain the caller's persistence and seed choices. Forked execution requires a `PropertyTransport`. See [Strict property tests](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/strict.md) for setup, assertions, reports, and `#[property_test]`.
+
+Run `cargo run -p proptest --example dateparser_v1` to exercise the fixed cases and the UTF-8 property. Both examples use fallible byte ranges in `examples/dateparser/tutorial.rs` and preserve each input and parser response. Both intentionally read one month digit at `6..7`. The first passes its limited checks. The second rejects non-ASCII input early and adds digit-shaped dates and a round-trip property. Run `cargo run -p proptest --example dateparser_v2` to see the typed failure for the minimized counterexample `(0, 10, 1)`. The second command intentionally exits unsuccessfully. Neither example writes a regression file.
 
 ## Differences between QuickCheck and Proptest
 

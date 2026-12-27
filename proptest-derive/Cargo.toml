@@ -1,6 +1,7 @@
 [package]
 name = "proptest-derive"
-publish = ["strict"]
+publish.workspace = true
+include = ["/src/**/*.rs", "/tests/**/*.rs", "/tests/**/*.stderr", "/benches/**/*.rs", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 version.workspace = true
 authors = ["Mazdak Farrokhzad <twingoow@gmail.com>", "Takumi Shimada <hello@takumi.earth>"]
 license.workspace = true
@@ -24,10 +25,8 @@ proc-macro = true
 [dev-dependencies]
 proptest = { workspace = true }
 strict-test-support = { workspace = true }
-# We don't actually run the tests on stable since some of them use nightly
-# features. However, due to
-# https://github.com/laumann/compiletest-rs/issues/166, the default features of
-# compiletest-rs fail to compile, but the stable fallback works fine.
+# Keep the stable harness available for ordinary UI cases. The harness
+# selects additional fixtures when the active compiler is nightly.
 compiletest_rs = { workspace = true, features = ["tmp", "stable"] }
 # criterion is used for benchmarks.
 criterion = { workspace = true }

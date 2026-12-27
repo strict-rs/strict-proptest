@@ -327,19 +327,11 @@ impl ValueTree for CharValueTree {
   }
 
   fn simplify(&mut self) -> bool {
-    if self.value.simplify() {
-      self.reposition()
-    } else {
-      false
-    }
+    self.value.simplify() && self.reposition()
   }
 
   fn complicate(&mut self) -> bool {
-    if self.value.complicate() {
-      self.reposition()
-    } else {
-      false
-    }
+    self.value.complicate() && self.reposition()
   }
 }
 

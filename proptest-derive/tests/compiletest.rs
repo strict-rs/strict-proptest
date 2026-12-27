@@ -488,10 +488,12 @@ mod tests {
       &[],
       "a proptest_derive dylib matching the current build exists",
     )?;
+    // Only rustc needs the Rust dependency directories. Forwarding every isolated
+    // build unit as a native library path can exceed the linker's argument limit.
     let dependencies = cargo
       .dependency_dirs
       .into_iter()
-      .map(|path| path_to_string(path).map(|directory| format!("-L {directory}")))
+      .map(|path| path_to_string(path).map(|directory| format!("-L dependency={directory}")))
       .collect::<Result<Vec<_>, _>>()?
       .join(" ");
 
@@ -731,13 +733,19 @@ mod tests {
   enum FixtureTestFailure {
     /// Allocation failed before there was a directory to preserve.
     #[error(transparent)]
-    Fixture(#[from] TestFailure),
+    Fixture(Box<TestFailure>),
     /// Original and prepared filesystem observations remain inspectable.
     #[error(transparent)]
     Observation(Box<PredicateFailure<FixtureObservation>>),
     /// Invalid source retains the directory, original bytes, and native error.
     #[error(transparent)]
     InvalidSource(Box<PredicateFailure<InvalidFixtureObservation>>),
+  }
+
+  impl From<TestFailure> for FixtureTestFailure {
+    fn from(failure: TestFailure) -> Self {
+      Self::Fixture(Box::new(failure))
+    }
   }
 
   #[test]

@@ -2,7 +2,7 @@
 
 ### Breaking Changes
 
-- The minimum supported Rust version has been increased to 1.96.0.
+- The strict release requires Rust `1.100` and uses the `cargo-strict` registry.
 - `#[property_test]` now preserves `Result<A, E>` bodies and aliases. The generated wrapper returns `PropertyResult<(ArgumentTypes, ...), A, E>` with a concrete counterexample tuple and argument labels, retaining native assertion evidence and failures. Unit-returning bodies produce a targeted compile error. Strict defaults select deterministic seeds and disable regression-file persistence.
 - `config = <expr>` now routes through `proptest::strict::ensure_property_with_config` with `test_name` and `source_file` forced over the given expression; without `config`, the strict defaults apply.
 

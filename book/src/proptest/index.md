@@ -3,7 +3,4 @@
 The `proptest` crate provides most of Proptest's functionality, including most
 strategies and the testing framework itself.
 
-This part of the book is dedicated to introductory material, such as tutorials,
-and general usage suggestions. It does _not_ contain reference documentation;
-for that, please see the [rustdoc
-documentation](https://docs.rs/proptest/latest/proptest/).
+Start with [getting started](getting-started.md) for the classic macro or [strict property tests](strict.md) for the typed runner. Build the [API reference](reference-docs.md) from the same checkout as the version you use.

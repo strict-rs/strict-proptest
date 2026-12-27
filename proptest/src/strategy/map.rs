@@ -335,12 +335,9 @@ mod test {
       sample_perturb_trees::<2>(16),
       "current is stable across repeated calls on every perturb tree",
       |observed| {
-        observed.iter().all(|sample| {
-          sample.as_ref().is_ok_and(|reached| {
-            let [first, second] = reached.1;
-            first == second
-          })
-        })
+        observed
+          .iter()
+          .all(|sample| sample.as_ref().is_ok_and(|&(_, [first, second])| first == second))
       },
     )
     .map(drop)

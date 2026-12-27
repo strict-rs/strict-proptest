@@ -37,11 +37,10 @@ Tests pass, deploy to production! But now your application starts crashing,
 and people are upset that you moved Christmas to February. Maybe we need to
 be a bit more thorough.
 
-In `Cargo.toml`, add
+Configure access to `cargo-strict` and add the test dependency in your project.
 
-```toml
-[dev-dependencies]
-proptest = "1.11.0"
+```sh
+cargo add --dev --registry cargo-strict proptest
 ```
 
 Now we can add some property tests to our date parser. But how do we test
@@ -82,7 +81,7 @@ thread 'main' panicked at 'Test failed: byte index 4 is not a char boundary; it 
 If we look at the top directory after the test fails, we'll see a new
 `proptest-regressions` directory, which contains some files corresponding to
 source files containing failing test cases. These are [_failure
-persistence_](https://proptest-rs.github.io/proptest/proptest/failure-persistence.html)
+persistence_](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/failure-persistence.md)
 files. The first thing we should do is add these to source control.
 
 ```text
@@ -269,5 +268,5 @@ the test passes.
 
 The `proptest!` macro has some additional syntax, including for setting
 configuration for things like the number of test cases to generate. See its
-[documentation](https://docs.rs/proptest/latest/proptest/macro.proptest.html)
+[documentation](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/src/sugar.rs)
 for more details.

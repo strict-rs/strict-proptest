@@ -2,18 +2,10 @@
 
 Proptest has partial support for being used in `no_std` contexts.
 
-In your `Cargo.toml`, adjust the Proptest dependency to look something like
-this:
+Add the dependency without its default features. The `libm` feature enables allocation and floating-point math without `std`.
 
-```toml
-[dev-dependencies.proptest]
-version = "proptestVersion"
-
-# Opt out of the `std` feature
-default-features = false
-
-# libm: Enable allocation and `num-traits`' libm-backed float math without `std`.
-features = ["libm"]
+```sh
+cargo add --dev --registry cargo-strict proptest --no-default-features --features libm
 ```
 
 Some APIs are not available in the no-`std` build. This includes functionality

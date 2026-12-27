@@ -195,12 +195,7 @@ where
       self.run.events.push(ExecutionEvent::Evaluated(id));
       published?;
       self.cache.put(key, id);
-      let passed = if origin == CaseOrigin::Persisted {
-        TestCaseOk::PersistedCaseSuccess
-      } else {
-        TestCaseOk::NewCaseSuccess
-      };
-      return self.verdict(id, passed);
+      return self.verdict(id, origin.success(TestCaseOk::NewCaseSuccess));
     };
     self.run.evaluations.push(Evaluation {
       origin,
@@ -208,12 +203,7 @@ where
     });
     self.run.events.push(ExecutionEvent::Evaluated(id));
     self.cache.put(key, id);
-    let passed = if origin == CaseOrigin::Persisted {
-      TestCaseOk::PersistedCaseSuccess
-    } else {
-      TestCaseOk::ReplayFromForkSuccess
-    };
-    self.verdict(id, passed)
+    self.verdict(id, origin.success(TestCaseOk::ReplayFromForkSuccess))
   }
 
   fn backtrack(&mut self) -> Result<(), Self::Error> {

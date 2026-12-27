@@ -8,22 +8,13 @@ minimal test case to reproduce the problem. Unlike QuickCheck, generation
 and shrinking is defined on a per-value basis instead of per-type, which
 makes it more flexible and simplifies composition.
 
-## Status of this crate
+## Choose a package
 
-The crate is fairly close to being feature-complete and has not seen
-substantial architectural changes in quite some time. At this point, it mainly
-sees passive maintenance.
-
-See the [changelog](https://github.com/proptest-rs/proptest/blob/main/proptest/CHANGELOG.md)
-for a full list of substantial historical changes, breaking and otherwise.
+Use `cargo-strict` for `proptest::strict`, typed property results, and the checked state-machine runner. The `cargo-upgrade` packages follow the upstream API. Keep the runner, derives, and strategies on the same source so their trait implementations apply to your types. See the [changelog](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/CHANGELOG.md) for API changes.
 
 ## MSRV
 
-The current MSRV of this crate is 1.96. The MSRV is guaranteed to not exceed
-`<current stable release> - 7`, though in practice it may be lower than this -
-your mileage may vary. If we change this policy in a backwards incompatible way
-(e.g. changing it to `<current stable release> - 1`), this constitutes a
-breaking change, and would be a major version bump (e.g. 1.1 -> 2.0).
+The strict packages use Rust 2024 and require Rust `1.100` or newer. Native `unstable` and `f16` APIs require nightly. Enabling `alt-stable` selects the stable substitutes, including in an all-features build.
 
 ## What is property testing?
 

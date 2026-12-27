@@ -11,16 +11,15 @@
 //!
 //! This is the reference documentation for the proptest API.
 //!
-//! For documentation on how to get started with proptest and general usage
-//! advice, please refer to the [Proptest Book](https://proptest-rs.github.io/proptest/intro.html).
+//! See the [Proptest Book](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/SUMMARY.md)
+//! for examples. The `cargo-strict` package enables `strict-test` by default.
+//! The [typed runner](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/strict.md)
+//! preserves the original assertion failure and its minimized counterexample.
 
 #![forbid(future_incompatible)]
 #![deny(missing_docs, bare_trait_objects)]
 #![no_std]
-#![cfg_attr(
-  all(feature = "unstable", not(feature = "alt-stable")),
-  feature(allocator_api, coroutine_trait)
-)]
+#![cfg_attr(all(feature = "unstable", not(feature = "alt-stable")), feature(coroutine_trait))]
 #![cfg_attr(all(feature = "f16", not(feature = "alt-stable")), feature(f16))]
 #![cfg_attr(
   all(feature = "std", feature = "unstable", not(feature = "alt-stable")),

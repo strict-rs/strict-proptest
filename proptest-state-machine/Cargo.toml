@@ -1,6 +1,7 @@
 [package]
 name = "proptest-state-machine"
-publish = ["strict"]
+publish.workspace = true
+include = ["/src/**/*.rs", "/examples/**/*.rs", "/proptest-regressions/**/*.txt", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 version.workspace = true
 authors = ["Tomáš Zemanovič", "Takumi Shimada <hello@takumi.earth>"]
 license.workspace = true

@@ -369,6 +369,10 @@ pub(super) mod tests {
     pub(in crate::test_runner) reject_encode: Option<u32>,
     /// Value rejected by result decoding.
     pub(in crate::test_runner) reject_decode: Option<u32>,
+    /// Count entry into the result codec, including calls that reject the bytes.
+    pub(in crate::test_runner) decodes:       usize,
+    /// Last generated and transported cases reconciled by the result codec.
+    pub(in crate::test_runner) restored:      Option<(u32, u32)>,
   }
   impl PropertyTransport<u32, Subject, Subject> for NumberCodec {
     type Error = CodecFailure;
@@ -396,6 +400,7 @@ pub(super) mod tests {
       Ok(bytes)
     }
     fn decode(&mut self, bytes: &[u8]) -> Result<(u32, Result<Subject, Subject>), CodecFailure> {
+      self.decodes = self.decodes.saturating_add(1);
       let Some((&tag, payload)) = bytes.split_first() else {
         return Err(CodecFailure::Malformed(bytes.to_vec()));
       };
@@ -421,7 +426,8 @@ pub(super) mod tests {
       };
       Ok((case, result))
     }
-    fn restore(&mut self, _: &u32, _: &u32) -> Result<(), CodecFailure> {
+    fn restore(&mut self, generated: &u32, transported: &u32) -> Result<(), CodecFailure> {
+      self.restored = Some((*generated, *transported));
       Ok(())
     }
     fn restore_interrupted(&mut self, _: &u32, _: &u32) -> Result<(), CodecFailure> {

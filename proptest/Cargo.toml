@@ -1,10 +1,10 @@
 [package]
 name = "proptest"
-publish = ["strict"]
+publish.workspace = true
 version.workspace = true
 authors = ["Jason Lingle", "Takumi Shimada <hello@takumi.earth>"]
 license.workspace = true
-readme = "../README.md"
+readme = "README.md"
 repository.workspace = true
 homepage.workspace = true
 documentation.workspace = true
@@ -12,7 +12,7 @@ keywords = ["property", "testing", "quickcheck", "fuzz", "hypothesis"]
 categories.workspace = true
 edition = { workspace = true }
 rust-version = { workspace = true }
-exclude = ["/gen-*.sh", "/readme-*.md"]
+include = ["/src/**/*.rs", "/src/regex-contrib/README.md", "/examples/**/*.rs", "/tests/**/*.rs", "/tests/**/*.stderr", "/proptest-regressions/**/*.txt", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
 
 description = """
 Hypothesis-like property-based testing and shrinking.

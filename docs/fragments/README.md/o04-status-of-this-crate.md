@@ -1,8 +1,3 @@
-### Status of this crate
+### Choose a package
 
-The crate is fairly close to being feature-complete and has not seen
-substantial architectural changes in quite some time. At this point, it mainly
-sees passive maintenance.
-
-See the [changelog](https://github.com/proptest-rs/proptest/blob/main/proptest/CHANGELOG.md)
-for a full list of substantial historical changes, breaking and otherwise.
+Use `cargo-strict` for `proptest::strict`, typed property results, and the checked state-machine runner. The `cargo-upgrade` packages follow the upstream API. Keep the runner, derives, and strategies on the same source so their trait implementations apply to your types. See the [changelog](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/CHANGELOG.md) for API changes.

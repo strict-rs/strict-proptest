@@ -1,6 +1,13 @@
 # Strict property tests
 
-The `proptest::strict` module is a panic-free way to run property tests: instead of wrapping your property in the `proptest!` macro and letting a failed assertion panic, you call an ordinary function that returns the verdict as a value. It lives behind the `strict-test` feature, which is enabled by default and requires `std`.
+The `proptest::strict` module runs a property as an ordinary function and returns the verdict as a value. With access to `cargo-strict`, add the runner and the assertion library used in this chapter.
+
+```sh
+cargo add --dev --registry cargo-strict proptest --no-default-features --features std,strict-test
+cargo add --dev --registry cargo-strict strict-test-support
+```
+
+This selection runs properties in process. The default features also include `strict-test`, which requires `std`. To use the attribute examples, enable `attr-macro` on the same `proptest` dependency. For child processes, enable `fork` or `timeout` and provide the [transport](#explicit-process-transport).
 
 A property closure returns `Result<A, E>`, where `A` is its successful evidence and `E` is its concrete assertion failure. The runner returns `PropertyResult<S::Value, A, E>`: either a `PropertyRun<A, E>` or a boxed `PropertyFailure` containing the native counterexample, stopping cause, and all reached evidence. A terminal test can return this result directly or call `.map(drop)` to consume successful evidence:
 
@@ -41,7 +48,7 @@ Helpers return their complete successful evidence. Compose heterogeneous failure
 
 ## Preconditions belong in the strategy
 
-Where a classic proptest test would reject unwanted inputs with `prop_assume!`, a strict property expresses the precondition in the strategy itself with [`Strategy::prop_filter`](https://docs.rs/proptest/latest/proptest/strategy/trait.Strategy.html#method.prop_filter):
+Use [`Strategy::prop_filter`](https://github.com/strict-rs/strict-proptest/blob/strict/proptest/src/strategy/traits.rs) to express the precondition in the strategy. For example, a division test can reject zero before evaluating the property.
 
 ```rust
 use proptest::strategy::Strategy;

@@ -1,13 +1,7 @@
 # Proptest
 
-[![Build Status](https://github.com/proptest-rs/proptest/actions/workflows/rust.yml/badge.svg)](https://github.com/proptest-rs/proptest/actions)
-[![](https://img.shields.io/crates/v/proptest.svg)](https://crates.io/crates/proptest)
-[![](https://img.shields.io/website/https/proptest-rs.github.io/proptest.svg)][book]
-[![](https://docs.rs/proptest/badge.svg)][api-docs]
-
-[book]: https://proptest-rs.github.io/proptest/intro.html
-[api-docs]: https://docs.rs/proptest/latest/proptest/
+The `cargo-strict` package includes the [typed property runner](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/proptest/strict.md). Use it to inspect the minimized counterexample, the original assertion failure, and the evaluations that led to it.
 
 ## Book
 
-A detailed introduction to proptest can be found in the [book](https://proptest-rs.github.io/proptest/)
+Start with the [Proptest Book](https://github.com/strict-rs/strict-proptest/blob/strict/book/src/SUMMARY.md). To read the API reference for this fork, run `cargo doc --workspace --all-features --no-deps` in the checkout and open `target/doc/proptest/index.html`.
