@@ -105,7 +105,7 @@ dependencies = [
  "proc-macro-crate",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -177,7 +177,7 @@ checksum = "69fcdcfe8e9e7e8fdb64163f853c981c84ee4c1d7ff42bf62d6e061054788cfb"
 dependencies = [
  "num-traits",
  "strict-system-clock",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -409,7 +409,7 @@ checksum = "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1006,7 +1006,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34578cb2432d558ff01ef44f21674a72cdce9992b1ee50048d0f27c8f7ffdf40"
 dependencies = [
  "proc-macro2",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1020,9 +1020,9 @@ dependencies = [
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.113"
+version = "1.0.114"
 source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
-checksum = "99dbd2281d3f635019ec45f72b5a23344f7ae775f04fc58513dbf2a0b7c638df"
+checksum = "6ac19621334b4d75d875bc78d2e38b6d032a6a1b5a34179bf24fdb87802aba6f"
 dependencies = [
  "unicode-ident",
 ]
@@ -1047,7 +1047,7 @@ dependencies = [
  "rusty-fork",
  "strict-test-support",
  "tempfile",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "trybuild",
  "unarray",
 ]
@@ -1063,7 +1063,7 @@ dependencies = [
  "proptest-derive-internal",
  "serde_json",
  "strict-test-support",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -1073,8 +1073,8 @@ dependencies = [
  "proc-macro2",
  "quote",
  "strict-test-support",
- "syn 3.0.14",
- "thiserror 2.1.2",
+ "syn 3.0.15",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -1086,8 +1086,8 @@ dependencies = [
  "proptest",
  "quote",
  "strict-test-support",
- "syn 3.0.14",
- "thiserror 2.1.2",
+ "syn 3.0.15",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -1097,7 +1097,7 @@ dependencies = [
  "message-io",
  "proptest",
  "strict-test-support",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -1335,7 +1335,7 @@ checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1447,7 +1447,7 @@ dependencies = [
  "strict-system-clock",
  "strict-windows",
  "tempfile",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "zeroize",
 ]
 
@@ -1462,7 +1462,7 @@ dependencies = [
  "rustix",
  "strict-nx",
  "strict-windows",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "xous",
 ]
 
@@ -1475,7 +1475,7 @@ dependencies = [
  "parking_lot",
  "snapbox",
  "strict-standard",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
 ]
 
 [[package]]
@@ -1484,7 +1484,7 @@ version = "0.5.4"
 source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
 checksum = "ce6424072e814dfd13e121e8ed7d1b54b09296a36aeca98cfa9bb1fa7d80e259"
 dependencies = [
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "windows-sys 0.101.0",
  "winsafe",
 ]
@@ -1535,9 +1535,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.14"
+version = "3.0.15"
 source = "sparse+https://cargo-upgrade.snoogans.dev/api/v1/crates/"
-checksum = "8cc54d7db888f777175b6b844e119bf4c732efec302af831b8ed25d98ceecef0"
+checksum = "06d65b93c1f10ea08c4c1876e129dc350558c1dc9df21cc33b0be6ece566fdf4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1552,7 +1552,7 @@ checksum = "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]
@@ -1618,11 +1618,11 @@ dependencies = [
 
 [[package]]
 name = "thiserror"
-version = "2.1.2"
+version = "2.1.3"
 source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
-checksum = "1c9b56ae633b56cc2909fa3dd936de922103c728b355ca6abd18efde1b92b461"
+checksum = "9d5a14ddd4a9504349747e621a86ee8bf47ab090db2adbd22f5bb23fcbf0ce12"
 dependencies = [
- "thiserror-impl 2.1.2",
+ "thiserror-impl 2.1.3",
 ]
 
 [[package]]
@@ -1638,13 +1638,14 @@ dependencies = [
 
 [[package]]
 name = "thiserror-impl"
-version = "2.1.2"
+version = "2.1.3"
 source = "sparse+https://cargo-strict.snoogans.dev/api/v1/crates/"
-checksum = "3fa05df5f88a5ae4a33e696e9c2944940a1d682ceff29e5f9820256963a3e772"
+checksum = "06b6fcf8816d2ce2ed2ece42f6674f0dd976a168349d0c104c133281d97e3ad4"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
+ "unicode-ident",
 ]
 
 [[package]]
@@ -1758,7 +1759,7 @@ dependencies = [
  "strict-standard",
  "target-tuple",
  "termcolor",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "toml",
  "trybuild-build-directives",
 ]
@@ -1782,7 +1783,7 @@ dependencies = [
  "log",
  "rand 0.9.5",
  "sha1",
- "thiserror 2.1.2",
+ "thiserror 2.1.3",
  "url",
  "utf-8",
 ]
@@ -1915,7 +1916,7 @@ dependencies = [
  "bumpalo",
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "wasm-bindgen-shared",
 ]
 
@@ -2202,7 +2203,7 @@ checksum = "ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "synstructure",
 ]
 
@@ -2243,7 +2244,7 @@ checksum = "f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
  "synstructure",
 ]
 
@@ -2283,7 +2284,7 @@ checksum = "c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a"
 dependencies = [
  "proc-macro2",
  "quote",
- "syn 3.0.14",
+ "syn 3.0.15",
 ]
 
 [[package]]

@@ -155,10 +155,12 @@ mod tests {
   /// Completed suites and process output survive failures in later stages.
   #[derive(Debug)]
   struct CompileProgress {
-    suites:   Vec<CompletedSuite>,
-    rustc:    String,
-    version:  Option<Output>,
-    fixtures: Option<TempDir>,
+    suites:             Vec<CompletedSuite>,
+    /// Unreadable candidates remain available even when a later artifact matches.
+    candidate_failures: CandidateFailures,
+    rustc:              String,
+    version:            Option<Output>,
+    fixtures:           Option<TempDir>,
   }
 
   /// Setup failure together with every completed part of the compiler workflow.
@@ -178,10 +180,12 @@ mod tests {
     Isolated { build: PathBuf },
   }
 
-  struct CargoArtifacts {
+  struct CargoArtifacts<'a> {
     layout:              CargoLayout,
     dependency_dirs:     Vec<PathBuf>,
+    artifacts:           Vec<PathBuf>,
     current_fingerprint: CargoFingerprint,
+    candidate_failures:  &'a mut CandidateFailures,
   }
 
   #[derive(Debug, PartialEq, Eq)]
@@ -193,6 +197,25 @@ mod tests {
   }
 
   impl CargoFingerprint {
+    #[allow(
+      clippy::single_call_fn,
+      reason = "validates a candidate's identity before reading its compiler and feature data"
+    )]
+    fn accepts(&self, path: PathBuf, expected: &str, features: &[&str]) -> Result<bool, HarnessFailure> {
+      if read_fingerprint(&path.with_extension(""))? != expected {
+        return Ok(false);
+      }
+      Ok(Self::read(path)?.matches_current_build(self, features))
+    }
+
+    fn read(path: PathBuf) -> Result<Self, HarnessFailure> {
+      let text = read_fingerprint(&path)?;
+      Self::parse(&text).map_err(|source| HarnessFailure::Fingerprint {
+        path,
+        source,
+      })
+    }
+
     fn parse(json_text: &str) -> Result<Self, FingerprintFailure> {
       let value: Value = serde_json::from_str(json_text).map_err(|source| FingerprintFailure::Json {
         input: json_text.to_owned(),
@@ -325,12 +348,20 @@ mod tests {
       .collect()
   }
 
-  impl CargoArtifacts {
+  /// Both the short identity and the full fingerprint belong to the same build unit.
+  fn read_fingerprint(path: &Path) -> Result<String, HarnessFailure> {
+    ensure_ok(fs::read_to_string(path), "Cargo fingerprint is readable").map_err(|source| HarnessFailure::Read {
+      path: path.to_owned(),
+      source,
+    })
+  }
+
+  impl<'a> CargoArtifacts<'a> {
     #[allow(
       clippy::single_call_fn,
       reason = "locates the compiletest binary's own Cargo fingerprint to match sibling artifacts"
     )]
-    fn current() -> Result<Self, HarnessFailure> {
+    fn current(candidate_failures: &'a mut CandidateFailures) -> Result<Self, HarnessFailure> {
       let current_exe = ensure_ok(env::current_exe(), "the current test binary path resolves").map_err(HarnessFailure::CurrentExe)?;
       let layout = CargoLayout::from_executable(&current_exe).map_err(HarnessFailure::Layout)?;
       let exe_hash = ensure_some(
@@ -342,28 +373,32 @@ mod tests {
         source,
       })?;
       let test_fingerprint_path = layout.fingerprint_path(env!("CARGO_PKG_NAME"), &exe_hash, "test-integration-test-compiletest");
-      let test_fingerprint = ensure_ok(
-        fs::read_to_string(&test_fingerprint_path),
-        "the compiletest fingerprint file is readable",
-      )
-      .map_err(|source| HarnessFailure::Read {
-        path: test_fingerprint_path.clone(),
-        source,
-      })?;
+      let current_fingerprint = CargoFingerprint::read(test_fingerprint_path)?;
+      Self::discover(layout, current_fingerprint, candidate_failures)
+    }
 
-      let current_fingerprint = CargoFingerprint::parse(&test_fingerprint).map_err(|source| HarnessFailure::Fingerprint {
-        path: test_fingerprint_path,
-        source,
-      })?;
+    /// Read the search directories once for both runtime and proc macro lookups.
+    fn discover(
+      layout: CargoLayout,
+      current_fingerprint: CargoFingerprint,
+      candidate_failures: &'a mut CandidateFailures,
+    ) -> Result<Self, HarnessFailure> {
+      let dependency_dirs = layout.dependency_dirs()?;
+      let mut artifacts = Vec::new();
+      for directory in &dependency_dirs {
+        artifacts.extend(directory_entries(directory)?.into_iter().map(|entry| entry.path()));
+      }
       Ok(Self {
-        dependency_dirs: layout.dependency_dirs()?,
         layout,
+        dependency_dirs,
+        artifacts,
         current_fingerprint,
+        candidate_failures,
       })
     }
 
     fn extern_arg(
-      &self,
+      &mut self,
       package: &str,
       lib_name: &str,
       file_prefix: &str,
@@ -376,7 +411,7 @@ mod tests {
     }
 
     fn resolve_artifact(
-      &self,
+      &mut self,
       package: &str,
       lib_name: &str,
       file_prefix: &str,
@@ -394,35 +429,27 @@ mod tests {
       })?;
       // Cargo stores the u64 dependency fingerprint as little-endian hex bytes.
       let dependency_fingerprint = format!("{:016x}", dependency_hash.swap_bytes());
-      let entries = self
-        .dependency_dirs
+      let target = format!("lib-{lib_name}");
+      let selected = self
+        .artifacts
         .iter()
-        .map(|directory| directory_entries(directory))
-        .collect::<Result<Vec<_>, _>>()?;
-      let mut candidates = entries
-        .into_iter()
-        .flatten()
-        .map(|entry| entry.path())
         .filter_map(|artifact| {
-          let hash = artifact_hash(&artifact, file_prefix, extension)?;
-          let fingerprint_path = self.layout.fingerprint_path(package, hash, &format!("lib-{lib_name}"));
-          let recorded_fingerprint = fs::read_to_string(fingerprint_path.with_extension("")).ok()?;
-          let fingerprint_text = fs::read_to_string(fingerprint_path).ok()?;
-          // A stale or malformed candidate fingerprint means "not this
-          // artifact", never an abort — skip it and keep scanning.
-          let fingerprint = CargoFingerprint::parse(&fingerprint_text).ok()?;
-          (recorded_fingerprint == dependency_fingerprint
-            && fingerprint.matches_current_build(&self.current_fingerprint, required_features))
-          .then_some(artifact)
+          let hash = artifact_hash(artifact, file_prefix, extension)?;
+          let path = self.layout.fingerprint_path(package, hash, &target);
+          let decision = self
+            .current_fingerprint
+            .accepts(path, &dependency_fingerprint, required_features);
+          self.candidate_failures.record(decision)?.then_some(artifact)
         })
         .collect::<Vec<_>>();
-
-      candidates.sort_by_key(|path| {
-        fs::metadata(path)
-          .and_then(|metadata| metadata.modified())
-          .unwrap_or(SystemTime::UNIX_EPOCH)
-      });
-      ensure_some(candidates.pop(), missing_context).map_err(|source| HarnessFailure::Artifact {
+      let path = match *selected.as_slice() {
+        [] => None,
+        [only] => Some(only),
+        _ => selected
+          .into_iter()
+          .max_by_key(|path| self.candidate_failures.record(modified(path))),
+      };
+      ensure_some(path.cloned(), missing_context).map_err(|source| HarnessFailure::Artifact {
         directory: match self.layout {
           CargoLayout::Shared {
             ref profile,
@@ -433,6 +460,35 @@ mod tests {
         },
         source,
       })
+    }
+  }
+
+  /// Only matching builds compete on time. An unknown time ranks below any known time.
+  #[allow(
+    clippy::single_call_fn,
+    reason = "ties the native timestamp error to the matched artifact"
+  )]
+  fn modified(artifact: &Path) -> Result<SystemTime, HarnessFailure> {
+    let time = fs::metadata(artifact).and_then(|metadata| metadata.modified());
+    ensure_ok(time, "the artifact modification time is available").map_err(|source| HarnessFailure::Read {
+      path: artifact.to_owned(),
+      source,
+    })
+  }
+
+  /// Recoverable candidate errors remain attached to the suite's progress.
+  #[derive(Debug, Default)]
+  struct CandidateFailures(Vec<HarnessFailure>);
+
+  impl CandidateFailures {
+    fn record<T>(&mut self, outcome: Result<T, HarnessFailure>) -> Option<T> {
+      match outcome {
+        Ok(value) => Some(value),
+        Err(failure) => {
+          self.0.push(failure);
+          None
+        }
+      }
     }
   }
 
@@ -489,8 +545,8 @@ mod tests {
     clippy::single_call_fn,
     reason = "assembles the extern, L, and edition rustc flags for the compile-fail harness"
   )]
-  fn rustc_flags() -> Result<String, HarnessFailure> {
-    let cargo = CargoArtifacts::current()?;
+  fn rustc_flags(candidate_failures: &mut CandidateFailures) -> Result<String, HarnessFailure> {
+    let mut cargo = CargoArtifacts::current(candidate_failures)?;
     let proptest = cargo.extern_arg(
       "proptest",
       "proptest",
@@ -573,13 +629,18 @@ mod tests {
     })
   }
 
-  /// Materialize one suite, retaining auxiliary directory structure and binary
-  /// assets while specializing only declared compiler-revision headers.
-  fn materialize_fixtures(source_dir: &Path, destination: &Path, revision: &str) -> Result<(), HarnessFailure> {
+  /// Keep the destination if a fixture tree cannot be created.
+  fn create_directory(destination: &Path) -> Result<(), HarnessFailure> {
     fs::create_dir_all(destination).map_err(|source| HarnessFailure::Write {
       path: destination.to_path_buf(),
       source,
-    })?;
+    })
+  }
+
+  /// Materialize one suite, retaining auxiliary directory structure and binary
+  /// assets while specializing only declared compiler-revision headers.
+  fn materialize_fixtures(source_dir: &Path, destination: &Path, revision: &str) -> Result<(), HarnessFailure> {
+    create_directory(destination)?;
     for entry in directory_entries(source_dir)? {
       let path = entry.path();
       let target = destination.join(entry.file_name());
@@ -611,13 +672,20 @@ mod tests {
     clippy::single_call_fn,
     reason = "configures and runs the compiletest_rs suite against the compile-fail fixtures"
   )]
-  fn run_mode(src: &'static str, mode: Mode, compiler: &str, revision: &str, fixtures: &TempDir) -> Result<CompletedSuite, HarnessFailure> {
+  fn run_mode(
+    src: &'static str,
+    mode: Mode,
+    compiler: &str,
+    revision: &str,
+    fixtures: &TempDir,
+    flags: &str,
+  ) -> Result<CompletedSuite, HarnessFailure> {
     let src_base = fixtures.child(src);
     materialize_fixtures(&Path::new("tests").join(src), &src_base, revision)?;
     let mut config = ct::Config {
       mode,
       rustc_path: compiler.into(),
-      target_rustcflags: Some(rustc_flags()?),
+      target_rustcflags: Some(flags.to_owned()),
       src_base,
       build_base: fixtures.child("build").join(src),
       ..ct::Config::default()
@@ -635,10 +703,11 @@ mod tests {
   #[test]
   fn compile_test() -> Result<(), Box<CompileFailure>> {
     let mut progress = CompileProgress {
-      suites:   Vec::new(),
-      rustc:    env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned()),
-      version:  None,
-      fixtures: None,
+      suites:             Vec::new(),
+      candidate_failures: CandidateFailures::default(),
+      rustc:              env::var("RUSTC").unwrap_or_else(|_| "rustc".to_owned()),
+      version:            None,
+      fixtures:           None,
     };
     let result = (|| {
       let output = ensure_ok(Command::new(&progress.rustc).arg("--version").output(), "rustc --version executes")
@@ -650,10 +719,16 @@ mod tests {
       } else {
         "stable"
       };
+      let flags = rustc_flags(&mut progress.candidate_failures)?;
       let fixtures = progress.fixtures.insert(TempDir::new("derive-compiletest")?);
-      progress
-        .suites
-        .push(run_mode("compile-fail", Mode::CompileFail, &progress.rustc, revision, fixtures)?);
+      progress.suites.push(run_mode(
+        "compile-fail",
+        Mode::CompileFail,
+        &progress.rustc,
+        revision,
+        fixtures,
+        &flags,
+      )?);
       if revision == "nightly" {
         progress.suites.push(run_mode(
           "compile-fail-nightly",
@@ -661,10 +736,16 @@ mod tests {
           &progress.rustc,
           revision,
           fixtures,
+          &flags,
         )?);
-        progress
-          .suites
-          .push(run_mode("run-pass-nightly", Mode::RunPass, &progress.rustc, revision, fixtures)?);
+        progress.suites.push(run_mode(
+          "run-pass-nightly",
+          Mode::RunPass,
+          &progress.rustc,
+          revision,
+          fixtures,
+          &flags,
+        )?);
       }
       Ok(())
     })();
@@ -746,6 +827,8 @@ mod tests {
   type InvalidFixtureObservation = (TempDir, Result<(), HarnessFailure>);
   /// The library flags before and after Cargo splits metadata, plus a macro library.
   type LibraryObservation = (TempDir, Result<[String; 3], HarnessFailure>);
+  /// A valid selection can coexist with unreadable and invalid build units.
+  type SearchObservation = (TempDir, Result<PathBuf, HarnessFailure>, Vec<HarnessFailure>);
   /// Relative fixture path, original bytes, and expected materialized bytes.
   type FixtureFile = (&'static str, &'static [u8], &'static [u8]);
 
@@ -764,12 +847,72 @@ mod tests {
     /// A library argument requires the original paths and artifact layout.
     #[error(transparent)]
     Library(Box<PredicateFailure<LibraryObservation>>),
+    /// Every candidate failure is retained alongside the actual search outcome.
+    #[error(transparent)]
+    Search(Box<PredicateFailure<SearchObservation>>),
   }
 
   impl From<TestFailure> for FixtureTestFailure {
     fn from(failure: TestFailure) -> Self {
       Self::Fixture(Box::new(failure))
     }
+  }
+
+  #[test]
+  fn search_keeps_invalid_units_and_uses_the_declared_build() -> Result<(), FixtureTestFailure> {
+    let fixture = TempDir::new("derive-artifact-search")?;
+    let mut failures = CandidateFailures::default();
+    let selected = (|| {
+      let layout = CargoLayout::Shared {
+        profile: fixture.path().to_path_buf(),
+      };
+      let deps = fixture.child("deps");
+      create_directory(&deps)?;
+      let valid = br#"{"rustc":1,"config":2,"features":"[\"std\"]","deps":[[7,"sample",false,258]]}"#;
+      let current = fixture.child("current.json");
+      write_fixture(&current, valid)?;
+      for hash in ["stale", "valid", "invalid", "missing"] {
+        write_fixture(&deps.join(format!("libsample-{hash}.rlib")), b"library")?;
+        create_directory(&fixture.child(".fingerprint").join(format!("sample-{hash}")))?;
+      }
+      let unit = |hash| layout.fingerprint_path("sample", hash, "lib-sample");
+      write_fixture(&unit("stale").with_extension(""), b"0000000000000000")?;
+      for hash in ["valid", "invalid"] {
+        write_fixture(&unit(hash).with_extension(""), b"0201000000000000")?;
+      }
+      write_fixture(&unit("valid"), valid)?;
+      write_fixture(&unit("invalid"), b"{")?;
+      CargoArtifacts::discover(layout, CargoFingerprint::read(current)?, &mut failures)?.resolve_artifact(
+        "sample",
+        "sample",
+        "libsample-",
+        "rlib",
+        &["std"],
+        "sample library",
+      )
+    })();
+    ensure_that(
+      (fixture, selected, failures.0),
+      "a mismatched identity needs no JSON read, and both failed candidates retain their native cause",
+      |observation| {
+        let issues = &observation.2;
+        observation
+          .1
+          .as_ref()
+          .is_ok_and(|path| *path == observation.0.child("deps/libsample-valid.rlib"))
+          && issues.len() == 2
+          && issues.iter().any(|issue| {
+            matches!(*issue, HarnessFailure::Read { ref path, ref source }
+            if path.ends_with("sample-missing/lib-sample") && source.source.kind() == io::ErrorKind::NotFound)
+          })
+          && issues.iter().any(|issue| {
+            matches!(*issue, HarnessFailure::Fingerprint { ref path, source: FingerprintFailure::Json { ref input, ref source }}
+            if path.ends_with("sample-invalid/lib-sample.json") && input == "{" && source.is_eof())
+          })
+      },
+    )
+    .map(drop)
+    .map_err(|source| FixtureTestFailure::Search(Box::new(source)))
   }
 
   #[test]
@@ -814,10 +957,7 @@ mod tests {
     let observations: Result<FixtureCopies, HarnessFailure> = (|| {
       let source_dir = fixture.child("original");
       let auxiliary = source_dir.join("auxiliary");
-      fs::create_dir_all(&auxiliary).map_err(|source| HarnessFailure::Write {
-        path: auxiliary,
-        source,
-      })?;
+      create_directory(&auxiliary)?;
       let files: [FixtureFile; 3] = [
         (
           "case.rs",
