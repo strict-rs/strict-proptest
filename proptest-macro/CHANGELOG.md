@@ -1,5 +1,7 @@
 ## Unreleased
 
+## 3.0.0
+
 ### Breaking Changes
 
 - The strict release requires Rust `1.100` and uses the `cargo-strict` registry.
@@ -8,6 +10,7 @@
 
 ### Bug Fixes
 
+- Packaged expansion tests use the same `syn` types as the snapshot formatter. Checkout doctests exercise the local runtime through its versionless development path.
 - An invalid `proptest_path = ...` value now surfaces as its intended compile error instead of a proc-macro panic: recoverable option errors are emitted as statement-form `compile_error!` tokens at item position, so the diagnostics also survive builds that cfg-strip the generated `#[test]` fn (rustdoc, trybuild). The diagnostic is attached to the full invalid value expression.
 - An internal code-generation parse failure now falls back to a `compile_error!` diagnostic instead of panicking the proc macro.
 

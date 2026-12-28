@@ -252,18 +252,7 @@ pub mod system_under_test {
         return first < values.len();
       }
 
-      let (low, high) = if first < second {
-        (first, second)
-      } else {
-        (second, first)
-      };
-      let Some((prefix, suffix)) = values.split_at_mut_checked(high) else {
-        return false;
-      };
-      let Some(left) = prefix.get_mut(low) else {
-        return false;
-      };
-      let Some(right) = suffix.get_mut(0) else {
+      let Ok([left, right]) = values.get_disjoint_mut([first, second]) else {
         return false;
       };
       mem::swap(left, right);
@@ -373,6 +362,38 @@ pub mod system_under_test {
         PopImplementation::Wrong => self.pop_wrong(),
         PopImplementation::Correct => self.pop(),
       }
+    }
+  }
+
+  #[cfg(test)]
+  mod tests {
+    use strict_test_support::ComparisonFailure;
+    use strict_test_support::ensure_eq;
+
+    use super::MyHeap;
+
+    /// The result of the swap and the complete backing storage after each operation.
+    type Swaps = [(bool, [i32; 2]); 6];
+
+    #[test]
+    fn swaps_valid_indices_and_preserves_storage_on_rejection() -> Result<(), Box<ComparisonFailure<Swaps, Swaps>>> {
+      let mut values = [1, 2];
+      let observed =
+        [(0, 1), (1, 1), (2, 2), (2, 0), (1, 2), (1, 0)].map(|(left, right)| (MyHeap::swap_indices(&mut values, left, right), values));
+      ensure_eq(
+        observed,
+        [
+          (true, [2, 1]),
+          (true, [2, 1]),
+          (false, [2, 1]),
+          (false, [2, 1]),
+          (false, [2, 1]),
+          (true, [1, 2]),
+        ],
+        "a valid self-swap succeeds and an out-of-bounds index leaves both elements intact",
+      )
+      .map_err(Box::new)
+      .map(drop)
     }
   }
 }

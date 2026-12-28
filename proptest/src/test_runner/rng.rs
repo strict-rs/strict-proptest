@@ -13,6 +13,7 @@ use core::fmt;
 use core::result::Result;
 use core::str;
 
+use chacha20::ChaCha20Rng;
 use rand::Rng as _;
 use rand::RngExt as _;
 #[cfg(feature = "std")]
@@ -24,7 +25,6 @@ use rand::TryRng;
 use rand::rand_core::UnwrapErr;
 #[cfg(feature = "std")]
 use rand::rngs::SysRng;
-use rand_chacha::ChaChaRng;
 use rand_xorshift::XorShiftRng;
 
 use crate::std_facade::Arc;
@@ -52,7 +52,7 @@ pub enum RngAlgorithm {
   ///
   /// The seed must be exactly 16 bytes.
   XorShift,
-  /// The [ChaCha](https://rust-random.github.io/rand/rand_chacha/struct.ChaChaRng.html)
+  /// The [ChaCha](https://docs.rs/chacha20/latest/chacha20/struct.ChaCha20Rng.html)
   /// algorithm. This became the default with Proptest 0.9.1.
   ///
   /// The seed must be exactly 32 bytes.
@@ -129,12 +129,12 @@ pub struct TestRng {
 }
 
 /// The algorithm-specific backing state behind a `TestRng`.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 enum TestRngImpl {
   /// A `XorShift` generator.
   XorShift(XorShiftRng),
   /// A `ChaCha` generator.
-  ChaCha(ChaChaRng),
+  ChaCha(ChaCha20Rng),
   /// Raw bytes replayed as "randomness", reading zeros once spent.
   PassThrough {
     /// Offset of the next unread byte in `data`.
@@ -147,10 +147,43 @@ enum TestRngImpl {
   /// A `ChaCha` generator that also records the bytes it emits.
   Recorder {
     /// The underlying `ChaCha` generator.
-    rng:    ChaChaRng,
+    rng:    ChaCha20Rng,
     /// Every byte emitted so far, retrievable via `bytes_used`.
     record: Vec<u8>,
   },
+}
+
+impl Clone for TestRngImpl {
+  fn clone(&self) -> Self {
+    match *self {
+      Self::XorShift(ref rng) => Self::XorShift(rng.clone()),
+      Self::ChaCha(ref rng) => Self::ChaCha(clone_chacha(rng)),
+      Self::PassThrough {
+        off,
+        end,
+        data: ref bytes,
+      } => Self::PassThrough {
+        off,
+        end,
+        data: Arc::clone(bytes),
+      },
+      Self::Recorder {
+        ref rng,
+        ref record,
+      } => Self::Recorder {
+        rng:    clone_chacha(rng),
+        record: record.clone(),
+      },
+    }
+  }
+}
+
+/// Resume the same stream at its next word, including a partially read block.
+fn clone_chacha(rng: &ChaCha20Rng) -> ChaCha20Rng {
+  let mut copy = ChaCha20Rng::from_seed(rng.get_seed());
+  copy.set_stream(rng.get_stream());
+  copy.set_word_pos(rng.get_word_pos());
+  copy
 }
 
 /// Seed a fresh RNG of type `R` from OS entropy (`SysRng`).
@@ -738,7 +771,7 @@ impl TestRng {
       rng: match seed {
         Seed::XorShift(xorshift_seed) => TestRngImpl::XorShift(XorShiftRng::from_seed(xorshift_seed)),
 
-        Seed::ChaCha(chacha_seed) => TestRngImpl::ChaCha(ChaChaRng::from_seed(chacha_seed)),
+        Seed::ChaCha(chacha_seed) => TestRngImpl::ChaCha(ChaCha20Rng::from_seed(chacha_seed)),
 
         Seed::PassThrough(bounds, bytes) => {
           let (start, end) = bounds.unwrap_or((0, bytes.len()));
@@ -750,7 +783,7 @@ impl TestRng {
         }
 
         Seed::Recorder(recorder_seed) => TestRngImpl::Recorder {
-          rng:    ChaChaRng::from_seed(recorder_seed),
+          rng:    ChaCha20Rng::from_seed(recorder_seed),
           record: Vec::new(),
         },
       },
@@ -761,11 +794,14 @@ impl TestRng {
 #[cfg(test)]
 mod test {
   use core::array::from_fn;
+  use core::fmt;
   use std::string::ToString as _;
 
+  use chacha20::ChaCha20Rng;
   use rand::Rng as _;
   #[cfg(feature = "strict-test")]
   use rand::RngExt as _;
+  use rand::SeedableRng as _;
   use strict_test_support::ComparisonFailure;
   use strict_test_support::PredicateFailure;
   use strict_test_support::ensure_eq;
@@ -776,6 +812,7 @@ mod test {
   use super::Seed;
   use super::SeedLengthError;
   use super::TestRng;
+  use super::clone_chacha;
   #[cfg(feature = "strict-test")]
   use crate::arbitrary::any;
   use crate::std_facade::Box;
@@ -806,6 +843,9 @@ mod test {
   /// All parent, sibling, and grandchild rngs and their emitted bytes.
   #[cfg(feature = "strict-test")]
   type Streams = (Seed, [(TestRng, [u8; 32]); 6]);
+  /// The original seed, consumed prefix, and reads from two generations of clones.
+  #[cfg(feature = "strict-test")]
+  type CloneReads = (Seed, [u8; 32], [[u8; 32]; 2], [[u8; 32]; 4]);
   /// Recorder state and each emitted value alongside the captured bytes.
   type Recording = (TestRng, u32, u64, [u8; 16], Option<Vec<u8>>);
   /// Malformed seeds and the valid empty pass-through seed.
@@ -869,10 +909,10 @@ mod test {
     .map(drop)
   }
 
+  /// Leave enough pass-through input for sibling streams and their descendants.
   #[cfg(feature = "strict-test")]
-  #[test]
-  fn rngs_dont_clone_self_on_genrng() -> SeedProperty<Streams> {
-    let seeds = prop_oneof![
+  fn stream_seeds() -> impl Strategy<Value = Seed> {
+    prop_oneof![
       any::<[u8; 16]>().prop_map(Seed::XorShift),
       any::<[u8; 32]>().prop_map(Seed::ChaCha),
       Just(()).prop_perturb(|(), mut rng| {
@@ -881,8 +921,48 @@ mod test {
         Seed::PassThrough(None, buf.into())
       }),
       any::<[u8; 32]>().prop_map(Seed::Recorder),
-    ];
-    ensure_property(&seeds, "derived rngs never repeat their parent's stream", |seed| {
+    ]
+  }
+
+  #[cfg(feature = "strict-test")]
+  #[test]
+  fn rngs_clone_at_the_next_unread_position() -> SeedProperty<CloneReads> {
+    ensure_property(&stream_seeds(), "clones resume at the next unread position", |seed| {
+      let mut original = TestRng::from_seed_internal(seed.clone());
+      let prefix = original.random::<[u8; 32]>();
+      let mut first_copy = original.clone();
+      let pair = [original.random::<[u8; 32]>(), first_copy.random()];
+      let sibling = original.clone();
+      let descendant = first_copy.clone();
+      let reads = [original, first_copy, sibling, descendant].map(|mut rng| rng.random::<[u8; 32]>());
+      ensure_that((seed, prefix, pair, reads), "every branch continues the same stream", |observed| {
+        let [left, right] = observed.2;
+        let [parent, child, other, grandchild] = observed.3;
+        left == right && parent == child && parent == other && parent == grandchild
+      })
+      .map_err(Box::new)
+    })
+  }
+
+  #[test]
+  fn clone_preserves_a_nondefault_stream_in_a_partial_block() -> Equality<(u64, u128, u64)> {
+    let mut original = ChaCha20Rng::from_seed(CHACHA_FIXTURE_SEED);
+    original.set_stream(42);
+    let _prefix = original.next_u32();
+    let mut copy = clone_chacha(&original);
+    ensure_eq(
+      (copy.get_stream(), copy.get_word_pos(), copy.next_u64()),
+      (42, 1, original.next_u64()),
+      "changing the stream must precede restoring its word offset",
+    )
+    .map_err(Box::new)
+    .map(drop)
+  }
+
+  #[cfg(feature = "strict-test")]
+  #[test]
+  fn rngs_dont_clone_self_on_genrng() -> SeedProperty<Streams> {
+    ensure_property(&stream_seeds(), "derived rngs never repeat their parent's stream", |seed| {
       let orig = TestRng::from_seed_internal(seed.clone());
       let mut parent_clone = orig.clone();
       let first_child = parent_clone.gen_rng();
@@ -1059,6 +1139,31 @@ mod test {
           )
         })
       },
+    )
+    .map_err(Box::new)
+    .map(drop)
+  }
+
+  #[test]
+  fn recorder_clone_preserves_history_independently() -> Result<(), impl fmt::Debug> {
+    let mut original = TestRng::from_seed(RngAlgorithm::Recorder, &CHACHA_FIXTURE_SEED);
+    let first = original.next_u32();
+    let mut copy = original.clone();
+    let initial = copy.bytes_used();
+    let next = original.next_u32();
+    let unchanged = copy.bytes_used();
+    let repeated = copy.next_u32();
+    let history: Vec<_> = first.to_le_bytes().into_iter().chain(next.to_le_bytes()).collect();
+    ensure_eq(
+      (initial, unchanged, repeated, original.bytes_used(), copy.bytes_used()),
+      (
+        Some(first.to_le_bytes().to_vec()),
+        Some(first.to_le_bytes().to_vec()),
+        next,
+        Some(history.clone()),
+        Some(history),
+      ),
+      "only the recorder that advances appends bytes to its history",
     )
     .map_err(Box::new)
     .map(drop)

@@ -1,6 +1,6 @@
 [package]
 name = "stask"
-version = "3.0.0-rc.1"
+version = "3.0.0"
 edition = "2024"
 authors = ["The Proptest Developers", "Takumi Shimada <hello@takumi.earth>"]
 repository = "https://github.com/strict-rs/strict-proptest"
@@ -30,9 +30,9 @@ strict-test-support = { version = "0.5.4", registry = "cargo-strict" }
 resolver = "3"
 
 [patch.crates-io]
-proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.113", registry = "cargo-upgrade" }
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
-syn = { version = "3.0.13", registry = "cargo-upgrade" }
+syn = { version = "3.0.14", registry = "cargo-upgrade" }
 thiserror = { version = "2.1.2", registry = "cargo-strict" }
 
 [patch.strict]

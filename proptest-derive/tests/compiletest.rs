@@ -372,14 +372,7 @@ mod tests {
       missing_context: &'static str,
     ) -> Result<String, HarnessFailure> {
       let path = self.resolve_artifact(package, lib_name, file_prefix, extension, required_features, missing_context)?;
-      // Cargo may keep full metadata only in the sibling rmeta, leaving the
-      // rlib with a stub. Both paths identify the same selected build unit.
-      let metadata = (extension == "rlib").then(|| path.with_extension("rmeta"));
-      let library = format!("--extern {}={}", lib_name, path_to_string(path)?);
-      match metadata {
-        Some(metadata_path) => Ok(format!("{} --extern {}={}", library, lib_name, path_to_string(metadata_path)?)),
-        None => Ok(library),
-      }
+      extern_flags(lib_name, path)
     }
 
     fn resolve_artifact(
@@ -440,6 +433,32 @@ mod tests {
         },
         source,
       })
+    }
+  }
+
+  /// Cargo can embed metadata in the rlib or store it in a sibling rmeta.
+  /// Only the metadata of the selected Rust library belongs on this command.
+  fn extern_flags(lib_name: &str, path: PathBuf) -> Result<String, HarnessFailure> {
+    let metadata = path.with_extension("rmeta");
+    let split = path.extension().is_some_and(|ext| ext == "rlib")
+      && match fs::metadata(&metadata) {
+        Ok(attributes) => attributes.is_file(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(source) => {
+          return Err(HarnessFailure::Read {
+            path:   metadata,
+            source: ResultFailure {
+              context: "the library metadata can be inspected",
+              source,
+            },
+          });
+        }
+      };
+    let library = format!("--extern {}={}", lib_name, path_to_string(path)?);
+    if split {
+      Ok(format!("{} --extern {}={}", library, lib_name, path_to_string(metadata)?))
+    } else {
+      Ok(library)
     }
   }
 
@@ -725,6 +744,8 @@ mod tests {
   type FixtureObservation = (TempDir, Result<FixtureCopies, HarnessFailure>);
   /// Rejected fixture preparation keeps its resource owner and native failure.
   type InvalidFixtureObservation = (TempDir, Result<(), HarnessFailure>);
+  /// The library flags before and after Cargo splits metadata, plus a macro library.
+  type LibraryObservation = (TempDir, Result<[String; 3], HarnessFailure>);
   /// Relative fixture path, original bytes, and expected materialized bytes.
   type FixtureFile = (&'static str, &'static [u8], &'static [u8]);
 
@@ -740,12 +761,51 @@ mod tests {
     /// Invalid source retains the directory, original bytes, and native error.
     #[error(transparent)]
     InvalidSource(Box<PredicateFailure<InvalidFixtureObservation>>),
+    /// A library argument requires the original paths and artifact layout.
+    #[error(transparent)]
+    Library(Box<PredicateFailure<LibraryObservation>>),
   }
 
   impl From<TestFailure> for FixtureTestFailure {
     fn from(failure: TestFailure) -> Self {
       Self::Fixture(Box::new(failure))
     }
+  }
+
+  #[test]
+  fn extern_flags_follow_only_the_selected_rlib_metadata() -> Result<(), FixtureTestFailure> {
+    let fixture = TempDir::new("derive-library-flags")?;
+    let library = fixture.child("libsample.rlib");
+    let metadata = fixture.child("libsample.rmeta");
+    let plugin = fixture.child("libsample").with_extension(env::consts::DLL_EXTENSION);
+    let flags = (|| {
+      write_fixture(&library, b"library")?;
+      write_fixture(&plugin, b"plugin")?;
+      let embedded = extern_flags("sample", library.clone())?;
+      write_fixture(&metadata, b"metadata")?;
+      Ok([
+        embedded,
+        extern_flags("sample", library.clone())?,
+        extern_flags("sample", plugin.clone())?,
+      ])
+    })();
+    ensure_that(
+      (fixture, flags),
+      "only an rlib with a split metadata file needs two extern arguments",
+      |subject| {
+        subject.1.as_ref().is_ok_and(|actual| {
+          let argument = format!("--extern sample={}", library.display());
+          actual
+            == &[
+              argument.clone(),
+              format!("{argument} --extern sample={}", metadata.display()),
+              format!("--extern sample={}", plugin.display()),
+            ]
+        })
+      },
+    )
+    .map(drop)
+    .map_err(|failure| FixtureTestFailure::Library(Box::new(failure)))
   }
 
   #[test]

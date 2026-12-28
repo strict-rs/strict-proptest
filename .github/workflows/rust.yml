@@ -1,0 +1,56 @@
+name: Proptest compatibility
+
+on:
+  push:
+    branches: [strict]
+  pull_request:
+    branches: [strict]
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: ["1.100", stable, beta, nightly]
+    env:
+      RUSTUP_TOOLCHAIN: ${{ matrix.rust }}
+      CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_UPGRADE_TOKEN }}
+      CARGO_REGISTRIES_CARGO_STRICT_TOKEN: ${{ secrets.CARGO_REGISTRIES_CARGO_STRICT_TOKEN }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Select the compiler and registry indexes
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cat .github/actions/setup-template/registries.toml >> "${CARGO_HOME:-$HOME/.cargo}/config.toml"
+          rustc --version
+      - name: Test property execution, macros, and state machines
+        run: |
+          cargo test -p proptest -p proptest-macro -p proptest-state-machine
+          cargo test -p proptest --features handle-panics
+          cargo test -p proptest --test attr_macro --features attr-macro
+          cargo build -p proptest-derive
+      - name: Test both derive modes against the same build directory
+        if: matrix.rust == 'stable' || matrix.rust == 'nightly'
+        run: |
+          cargo test -p proptest-derive -p proptest-derive-internal
+          cargo test -p proptest-derive -p proptest-derive-internal --features proptest-derive/boxed_union
+      - name: Check independent stable feature selections
+        if: matrix.rust == 'stable'
+        run: |
+          cargo build -p proptest --no-default-features --features default-code-coverage
+          cargo build -p proptest --no-default-features --features fork
+          cargo build -p proptest --lib --no-default-features --features std
+          cargo check -p proptest --no-default-features --features "std strict-test"
+          cargo test -p proptest --no-default-features --features "alloc libm alt-stable"
+      - name: Test native nightly APIs and the all-features macro fixtures
+        if: matrix.rust == 'nightly'
+        run: |
+          cargo test --workspace --all-targets --features proptest/unstable
+          cargo test -p proptest --all-features --lib
+          cargo test -p proptest --no-default-features --features "alloc libm unstable"
+          cargo build -p proptest --no-default-features --features "alloc libm unstable hardware-rng"
+          RUSTFLAGS='--cfg getrandom_backend="rdrand"' cargo build -p proptest --no-default-features --features "alloc libm unstable hardware-rng"

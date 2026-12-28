@@ -12,7 +12,19 @@ keywords = ["property", "testing", "quickcheck", "fuzz", "hypothesis"]
 categories.workspace = true
 edition = { workspace = true }
 rust-version = { workspace = true }
-include = ["/src/**/*.rs", "/src/regex-contrib/README.md", "/examples/**/*.rs", "/tests/**/*.rs", "/tests/**/*.stderr", "/proptest-regressions/**/*.txt", "/README.md", "/CHANGELOG.md", "/LICENSE-*"]
+include = [
+    "/src/**/*.rs",
+    "/src/regex-contrib/README.md",
+    "/examples/**/*.rs",
+    "/tests/**/*.rs",
+    "/tests/**/*.stderr",
+    "/proptest-regressions/**/*.txt",
+    # Cargo's include list overrides the ignore rule for the deliberately failing test.
+    "!/proptest-regressions/**/sugar.txt",
+    "/README.md",
+    "/CHANGELOG.md",
+    "/LICENSE-*",
+]
 
 description = """
 Hypothesis-like property-based testing and shrinking.
@@ -95,7 +107,7 @@ getrandom = { workspace = true, optional = true }
 half = { workspace = true, optional = true }
 rand = { workspace = true, features = ["alloc"] }
 rand_xorshift = { workspace = true }
-rand_chacha = { workspace = true }
+chacha20 = { workspace = true }
 rusty-fork = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 

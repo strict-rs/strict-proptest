@@ -17,16 +17,16 @@ documentation = "https://github.com/strict-rs/strict-proptest/blob/strict/book/s
 categories = ["development-tools::testing"]
 edition = "2024"
 rust-version = "1.100"
-version = "3.0.0-rc.1"
+version = "3.0.0"
 authors = ["The Proptest Developers", "Takumi Shimada <hello@takumi.earth>"]
 publish = ["cargo-strict"]
 
 [workspace.dependencies]
 
 # Internal deps
-proptest = { version = "3.0.0-rc.1", features = ["std", "strict-test"], default-features = false, path = "proptest", registry = "cargo-strict" }
-proptest-macro = { version = "=3.0.0-rc.1", path = "proptest-macro", registry = "cargo-strict" }
-proptest-derive-internal = { version = "=3.0.0-rc.1", path = "proptest-derive-internal", registry = "cargo-strict" }
+proptest = { version = "3.0.0", features = ["std", "strict-test"], default-features = false, path = "proptest", registry = "cargo-strict" }
+proptest-macro = { version = "=3.0.0", path = "proptest-macro", registry = "cargo-strict" }
+proptest-derive-internal = { version = "=3.0.0", path = "proptest-derive-internal", registry = "cargo-strict" }
 
 # External deps
 bit-set = "0.11.1"
@@ -42,7 +42,7 @@ num-traits = { version = "0.2.19", default-features = false }
 prettyplease = "0.3"
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
 rand = { version = "0.10", default-features = false }
-rand_chacha = { version = "0.10", default-features = false }
+chacha20 = { version = "0.10.2", default-features = false, features = ["rng"] }
 rand_xorshift = "0.5"
 regex = "1.13"
 regex-syntax = "0.8"
@@ -60,9 +60,9 @@ serde_json = "1"
 
 [patch.crates-io]
 js-sys = { version = "0.3.109", registry = "cargo-upgrade" }
-proc-macro2 = { version = "1.0.112", registry = "cargo-upgrade" }
+proc-macro2 = { version = "1.0.113", registry = "cargo-upgrade" }
 quote = { version = "1.0.50", registry = "cargo-upgrade" }
-syn = { version = "3.0.13", registry = "cargo-upgrade" }
+syn = { version = "3.0.14", registry = "cargo-upgrade" }
 thiserror = { version = "2.1.2", registry = "cargo-strict" }
 tracing = { version = "0.1.47", registry = "cargo-upgrade" }
 tracing-core = { version = "0.1.38", registry = "cargo-upgrade" }

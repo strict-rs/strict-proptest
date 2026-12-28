@@ -94,6 +94,10 @@ The wrapper uses strict defaults unless `config = ...` supplies an explicit conf
 
 The codec must preserve the case, both returned outcomes, its own failures, and any replay state needed by the strategy. State-machine cases require restoration of the shared seen-transition counter before shrinking resumes. Process-local resources require an explicit faithful representation; ordinary in-process properties impose no transport bounds. Fork or timeout settings passed to a typed entry point without a codec produce `ExecutionError::TransportRequired` before the first callback.
 
+In `proptest` 3, match `ExecutionError::Protocol(ReplayError::Length { field, value, source })` when a replay integer does not fit. Replace the `2.x` tuple pattern `ReplayError::Length(source)` with `ReplayError::Length { source, .. }` if you only need the original `TryFromIntError`. The version-one wire format is unchanged.
+
+For example, a completed timeout record can encode `4_294_967_296` milliseconds, one more than `u32::MAX`. The decoder reports `ReplayField::TimeoutMillis` and `ReplayValue::Wire(4_294_967_296)` before calling the codec or restoring the case. An encoding failure retains the original `usize` in `ReplayValue::Native`. Invalid UTF-8 in a panic message still yields `ReplayError::Encoding` with the original `Utf8Error`.
+
 Transport and regression persistence are independent. An explicitly configured persistence backend remains effective for both typed entry points; default strict persistence remains disabled. See [Forking and Timeouts](forking.md) and the complete codec in `proptest/examples/fib.rs`.
 
 ## The legacy macro surface

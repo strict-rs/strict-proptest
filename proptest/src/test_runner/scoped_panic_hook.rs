@@ -1,5 +1,5 @@
 //-
-// Copyright 2024 The proptest developers
+// Copyright 2024, 2026 The proptest developers
 //
 // Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 // http://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -19,13 +19,13 @@ mod internal {
   //! shrinking without touching the unwind (the panic is still caught by
   //! `catch_unwind` in the runner) and without affecting panics on any other
   //! thread or outside a scope.
-  use std::boxed::Box;
   use std::cell::Cell;
-  use std::panic::PanicHookInfo;
   use std::panic::set_hook;
   use std::panic::take_hook;
-  use std::sync::OnceLock;
+  use std::sync::Once;
   use std::thread_local;
+
+  use crate::std_facade::Box;
 
   thread_local! {
       /// Whether panic reports raised on the current thread are currently
@@ -34,44 +34,22 @@ mod internal {
       static SUPPRESSED: Cell<bool> = const { Cell::new(false) };
   }
 
-  /// Boxed process panic hook stored before the dispatcher is installed.
-  type PanicHook = Box<dyn for<'a> Fn(&PanicHookInfo<'a>) + Send + Sync>;
+  /// Install one dispatcher shared by all runners and threads.
+  static INSTALL: Once = Once::new();
 
-  /// The panic hook that was installed before this module took over. The
-  /// dispatcher forwards to it whenever suppression is inactive. Populated
-  /// exactly once, when the dispatching hook is installed.
-  static PREVIOUS_HOOK: OnceLock<PanicHook> = OnceLock::new();
-
-  /// Installs the process-global dispatching panic hook on first use,
-  /// recording the hook it replaces so the dispatcher can forward to it.
-  /// Idempotent: later calls observe the already-initialized cell and do
-  /// nothing.
+  /// Another thread can call the dispatcher as soon as `set_hook` publishes it.
+  /// Capture the previous hook before publication so forwarding is always ready.
   #[allow(
     clippy::single_call_fn,
-    reason = "one-time installer of the dispatching panic hook, invoked only from suppress_panic_hook"
+    reason = "separate process-wide hook installation from each thread's suppression scope"
   )]
   fn install_dispatcher() {
-    let _previous = PREVIOUS_HOOK.get_or_init(|| {
-      let previous = take_hook();
-      set_hook(Box::new(dispatch));
-      previous
-    });
-  }
-
-  /// Process-global panic hook. Forwards to the previously installed hook,
-  /// unless the panicking thread has suppression active, in which case the
-  /// report is dropped without interrupting the unwind.
-  #[allow(
-    clippy::single_call_fn,
-    reason = "the process panic-hook body, named only so it can be registered once with set_hook"
-  )]
-  fn dispatch(panic_info: &PanicHookInfo<'_>) {
-    if SUPPRESSED.get() {
-      return;
-    }
-    if let Some(previous) = PREVIOUS_HOOK.get() {
-      previous(panic_info);
-    }
+    let previous = take_hook();
+    set_hook(Box::new(move |panic_info| {
+      if !SUPPRESSED.get() {
+        previous(panic_info);
+      }
+    }));
   }
 
   /// Restores the current thread's suppression flag to a saved value when
@@ -93,12 +71,8 @@ mod internal {
   ///
   /// # Returns
   /// `body`'s return value.
-  #[allow(
-    clippy::single_call_fn,
-    reason = "the scoped-suppression entry point, called only from the runner's per-case call_test"
-  )]
   pub(in crate::test_runner) fn suppress_panic_hook<R>(body: impl FnOnce() -> R) -> R {
-    install_dispatcher();
+    INSTALL.call_once(install_dispatcher);
     let previous = SUPPRESSED.replace(true);
     let _restore = RestoreSuppression(previous);
     body()
@@ -106,13 +80,18 @@ mod internal {
 
   #[cfg(test)]
   mod test {
+    use core::fmt;
     use std::cell::Cell;
+    use std::panic;
+    use std::thread;
 
     use strict_test_support::ComparisonFailure;
     use strict_test_support::ensure_eq;
+    use strict_test_support::ensure_that;
 
     use super::SUPPRESSED;
     use super::suppress_panic_hook;
+    use crate::std_facade::Box;
 
     /// Complete same-type comparison at a terminal test boundary.
     type Comparison<T> = Result<(), ComparisonFailure<T, T>>;
@@ -144,6 +123,47 @@ mod internal {
       )
       .map(drop)
     }
+
+    /// Carry the suppression state out of an unwind without invoking the process hook.
+    fn unwind_in_scope(tag: u8) -> thread::Result<()> {
+      panic::catch_unwind(|| suppress_panic_hook(|| panic::resume_unwind(Box::new((tag, SUPPRESSED.get())))))
+    }
+
+    #[test]
+    fn unwind_restores_each_scope_and_preserves_the_payload() -> Result<(), impl fmt::Debug> {
+      let (inner, outer_active) = suppress_panic_hook(|| (unwind_in_scope(17), SUPPRESSED.get()));
+      let outer = unwind_in_scope(23);
+      ensure_that(
+        (inner, outer_active, outer, SUPPRESSED.get()),
+        "the inner unwind restores suppression and the outer unwind restores reporting",
+        |observed| {
+          observed
+            .0
+            .as_ref()
+            .is_err_and(|payload| payload.downcast_ref::<(u8, bool)>() == Some(&(17, true)))
+            && observed.1
+            && observed
+              .2
+              .as_ref()
+              .is_err_and(|payload| payload.downcast_ref::<(u8, bool)>() == Some(&(23, true)))
+            && !observed.3
+        },
+      )
+      .map(drop)
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn suppression_is_local_to_the_calling_thread() -> Result<(), impl fmt::Debug> {
+      let observation = suppress_panic_hook(|| {
+        let child = thread::Builder::new().spawn(|| SUPPRESSED.get()).map(thread::JoinHandle::join);
+        (SUPPRESSED.get(), child)
+      });
+      ensure_that(observation, "another thread still reports panics", |observed| {
+        matches!(*observed, (true, Ok(Ok(false))))
+      })
+      .map(drop)
+    }
   }
 }
 
@@ -156,10 +176,6 @@ mod internal {
   ///
   /// # Returns
   /// `body`'s return value.
-  #[allow(
-    clippy::single_call_fn,
-    reason = "the handle-panics-off no-op entry point, called only from the runner's per-case call_test"
-  )]
   pub(in crate::test_runner) fn suppress_panic_hook<R>(body: impl FnOnce() -> R) -> R {
     body()
   }

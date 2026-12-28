@@ -740,11 +740,11 @@ macro_rules! float_sampler {
                 #[cfg(feature = "strict-test")]
                 type IntervalInput = ([$typ; 2], [prop::sample::Index; 32]);
 
-                /// Draw indices only from bounds with enough intervals for the observation.
+                /// Width and adjacency comparisons need at least two intervals.
                 #[cfg(feature = "strict-test")]
-                fn interval_inputs(minimum_count: $int_typ, context: &'static str) -> impl Strategy<Value = IntervalInput> {
+                fn interval_inputs() -> impl Strategy<Value = IntervalInput> {
                     (bounds(), any::<[prop::sample::Index; 32]>())
-                        .prop_filter(context, move |&(bounds, _)| split_interval(bounds).count > minimum_count)
+                        .prop_filter("the bounds must split into at least two intervals", |&(bounds, _)| split_interval(bounds).count > 1)
                 }
 
                 /// Retain the requested bounds and indices alongside each sampled interval.
@@ -755,7 +755,7 @@ macro_rules! float_sampler {
                     observe: impl Fn([$typ; 2], &IntervalCollection, $int_typ) -> T,
                 ) -> IntervalSamples<T> {
                     let intervals = split_interval(bounds);
-                    let size = sampler_count_to_usize::<$typ, $int_typ>(intervals.count.saturating_sub(1))
+                    let size = sampler_count_to_usize::<$typ, $int_typ>(intervals.count)
                         .saturating_sub(reserved_tail);
                     let sampled = indices.map(|index| index.index(size).map(|index| {
                         let sampler_index = sampler_index_from_usize::<$typ, $int_typ>(index);
@@ -767,8 +767,7 @@ macro_rules! float_sampler {
                 #[cfg(feature = "strict-test")]
                 #[test]
                 fn split_intervals_are_the_same_size() -> Property<IntervalInput, IntervalSamples<[$typ; 2]>> {
-                    let inputs = interval_inputs(1, "the bounds must split into at least two intervals");
-                    crate::strict::ensure_property(&inputs, "split intervals share one width", |input| {
+                    crate::strict::ensure_property(&interval_inputs(), "split intervals share one width", |input| {
                         ensure_that(sample_intervals(input, 0, |interval, _, _| interval), "every sampled interval has the same width", |observed| {
                             observed.3.first().copied().flatten().is_some_and(|[low, high]| observed.3.iter().all(|sample| {
                                 sample.is_some_and(|[other_low, other_high]| float_bits_equal(high - low, other_high - other_low))
@@ -780,8 +779,7 @@ macro_rules! float_sampler {
                 #[cfg(feature = "strict-test")]
                 #[test]
                 fn split_intervals_are_consecutive() -> Property<IntervalInput, IntervalSamples<[[$typ; 2]; 2]>> {
-                    let inputs = interval_inputs(2, "the bounds must split into at least three intervals");
-                    crate::strict::ensure_property(&inputs, "split intervals are consecutive", |input| {
+                    crate::strict::ensure_property(&interval_inputs(), "split intervals are consecutive", |input| {
                         let observed = sample_intervals(input, 1, |interval, intervals, index| {
                             [interval, intervals.get(index.saturating_add(1))]
                         });
@@ -819,12 +817,12 @@ macro_rules! float_sampler {
                 #[cfg(feature = "strict-test")]
                 type RecursiveSplit = ([$typ; 2], prop::sample::Index, IntervalCollection, Option<Split>);
 
+                /// Every interval, including the only interval in a one-ULP range, can be selected.
                 #[cfg(feature = "strict-test")]
-                #[test]
-                fn subsequent_splits_always_match_bounds() -> Property<([$typ; 2], prop::sample::Index), RecursiveSplit> {
-                    crate::strict::ensure_property(&(bounds(), any::<prop::sample::Index>()), "recursive splits stay within their interval", |(bounds, index)| {
+                fn check_recursive_split(ranges: impl Strategy<Value = [$typ; 2]>) -> Property<([$typ; 2], prop::sample::Index), RecursiveSplit> {
+                    crate::strict::ensure_property(&(ranges, any::<prop::sample::Index>()), "recursive splits stay within their interval", |(bounds, index)| {
                         let intervals = split_interval(bounds);
-                        let size = sampler_count_to_usize::<$typ, $int_typ>(intervals.count.saturating_sub(1));
+                        let size = sampler_count_to_usize::<$typ, $int_typ>(intervals.count);
                         let sampled = index.index(size).map(|index| {
                             let interval = intervals.get(sampler_index_from_usize::<$typ, $int_typ>(index));
                             let small_intervals = split_interval(interval);
@@ -839,6 +837,18 @@ macro_rules! float_sampler {
                             })
                         }).map_err(Box::new)
                     })
+                }
+
+                #[cfg(feature = "strict-test")]
+                #[test]
+                fn subsequent_splits_always_match_bounds() -> Property<([$typ; 2], prop::sample::Index), RecursiveSplit> {
+                    check_recursive_split(bounds())
+                }
+
+                #[cfg(feature = "strict-test")]
+                #[test]
+                fn recursive_split_includes_the_only_subnormal_interval() -> Property<([$typ; 2], prop::sample::Index), RecursiveSplit> {
+                    check_recursive_split(Just([core::ops::Neg::neg(ZERO), $typ::from_bits(1)]))
                 }
             }
         }

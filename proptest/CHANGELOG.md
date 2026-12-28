@@ -1,5 +1,11 @@
 ## Unreleased
 
+### Bug Fixes
+
+- Cover every selectable interval in the floating-point sampler properties, including the smallest interval above zero.
+
+## 3.0.0
+
 ### Breaking Changes
 
 - Match `ReplayError::Length { field, value, source }` in place of `Length(source)`. `ReplayField` identifies the evaluation ID, frame length, interrupted case length, or timeout in milliseconds. `ReplayValue::Native(usize)` preserves the original input when encoding, and `ReplayValue::Wire(u64)` preserves it when decoding. The error remains `Copy`, retains the native conversion failure, and uses the same version-one replay format.
@@ -17,8 +23,11 @@
 
 ### Bug Fixes
 
+- A reproduced persisted failure or timeout ends the forked run and reaches the parent without another child launch.
 - Forked runs replay passing regression seeds without charging them against the fresh case budget. A later failing case remains visible to the parent.
 - Fork replay restores the result cache before matching subsequent cases to recorded results. A duplicate input leaves the next result available for the next uncached input.
+- When a nanosecond carry would overflow the seconds in a generated `Duration`, generation preserves the original seconds and the fractional remainder.
+- With `handle-panics`, the dispatcher owns the previous hook before other threads can call it. Nested suppression restores the calling thread's state even when the callback unwinds.
 - Range-subset shrinking respects the requested minimum size with either variable-bitset backend and preserves one-step restoration after reaching that minimum.
 - Standalone features include their build prerequisites: `attr-macro` enables `strict-test`; `libm` enables `alloc`; `alt-stable` enables `libm`; and `atomic64bit`, `bit-set`, `hardware-rng`, and `f16` enable `alloc`. `unstable` inherits allocation through `f16`. Native `f16` and `unstable` APIs continue to require nightly unless `alt-stable` selects the stable substitutes.
 - Uninhabited `Option` and `Result` strategies share their `Infallible` implementations across feature configurations, covering `string::ParseError` and current-nightly `!` without conflicting trait implementations or an obsolete `never_type` gate.
@@ -61,7 +70,8 @@
 
 ### Other Notes
 
-- Updated the rand dependency family to 0.10 and migrated `TestRng` and internal RNG integration to rand 0.10's trait and seeding APIs, preserving seeded behavior.
+- Import `rand::RngExt` for extension methods in `rand` 0.10. The Proptest prelude exports both `Rng` and `RngExt`.
+- The `chacha20` generator preserves existing seeds and output sequences. Clones resume at the same stream and word position. Each recorder keeps its own copy of the bytes already consumed.
 - Updated `bit-set` to 0.11.0 and `bit-vec` to 0.10.0; the
   `BitSetLike` adapter now uses `BitSet::count` directly instead of the
   deprecated `BitSet::len` cardinality alias.
@@ -74,7 +84,6 @@
 - Spelled out the anonymous lifetime (`<'_>`) at every path to a lifetime-carrying type; the only rendered public-signature changes are `char::ranges(Cow<'_, [CharRange]>) -> CharStrategy<'_>` and `ResultCache::key(&self, key: &ResultCacheKey<'_>)`, with identical elision semantics.
 - Removed every trivial numeric cast from the numeric macro bodies (bitset impls, the float samplers, and the int/float-generic test macros, which now take their constants as per-instantiation literal arguments) and made every intentional value discard explicit (`drop(...)` or a plain assignment); two internal tests were strengthened to assert their outcomes (the flat-map regen-limit search must end in a failure, and a sampled subsequence must honor its size range). No behavior changes.
 - Internal hygiene, no behavior changes: `SelectorStrategy` expresses its reserved configuration space with `#[non_exhaustive]` instead of a private unit field; the `float_sampler!` and `multiplex_alloc!` macro expansions narrowed to their real visibilities (private sampler modules; caller-supplied visibility on the facade aliases), dropping a dead test-module alias along the way.
-- The scoped panic hook is now implemented without `unsafe`: a thread-local suppression flag plus a `OnceLock`-saved previous hook replace the raw-pointer / `static mut` / lifetime-transmute machinery (retiring the deprecated `std::panic::PanicInfo` alias along the way); observable behavior is unchanged.
 - Macro hygiene, token-identical expansions: the `prop_oneof!` / `prop_compose!` / `proptest_helper!` transcribers now repeat metavariables under the same Kleene operator their matchers bind them with; `proxy_strategy!` writes the elided reference lifetime instead of a named single-use one; internal union weight validation iterates owned `u32`s instead of references.
 
 ## 1.11.0

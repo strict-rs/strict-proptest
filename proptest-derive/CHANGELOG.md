@@ -1,11 +1,14 @@
 ## Unreleased
 
+## 3.0.0
+
 ### Breaking Changes
 
 - The strict release requires Rust `1.100` and uses the `cargo-strict` registry for both the macro and its exact implementation dependency.
 
 ### Bug Fixes
 
+- Compiler tests select the active library and macro by Cargo fingerprint, including when default and `boxed_union` builds share a target directory. The harness supplies split Rust metadata only when present and keeps Rust dependency paths off the native linker's argument list.
 - The derived code no longer stamps the field's span onto its qualified `_proptest::arbitrary::...` helper paths, so consuming crates that enable the `unused_qualifications` lint no longer get false "unnecessary qualification" warnings attributed to their own fields. A missing `Arbitrary` impl still reports an error pointing at the offending field (the interpolated field type keeps its span); the impl-level duplicate of that error now attributes to the derive attribute instead of the field.
 
 ### Other Notes
