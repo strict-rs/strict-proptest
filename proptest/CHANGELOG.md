@@ -2,6 +2,7 @@
 
 ### Bug Fixes
 
+- Check floating-point samples against the outer interval in either direction before clamping them to the requested range.
 - Exercise the final interval in floating-point sampler properties, including ranges with just one representable step.
 
 ## 1.12.1

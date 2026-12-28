@@ -137,15 +137,26 @@ macro_rules! float_sampler {
                     }
                     let last = intervals.get(0);
                     let result = *last.choose(rng).expect("Slice is not empty");
+                    self.finish(initial, result)
+                }
+            }
 
-                    // These results could happen because the first split might
-                    // overshoot one of the bounds. We could resample in this
-                    // case but for testing data this is not a problem.
+            impl FloatUniform {
+                fn finish(&self, initial: IntervalCollection, result: $typ) -> $wrapper {
+                    // The final interval of the first split may extend past the
+                    // requested bound. Check its endpoints directly: the step
+                    // can be negative, and a subtraction can round to a full step.
                     let clamped_result = if result < self.low {
-                        debug_assert!(self.low - result < initial.step);
+                        debug_assert!({
+                            let [left, _] = initial.get(initial.count - 1);
+                            left <= result
+                        });
                         self.low
                     } else if result > self.high{
-                        debug_assert!(result - self.high < initial.step);
+                        debug_assert!({
+                            let [_, right] = initial.get(initial.count - 1);
+                            result <= right
+                        });
                         self.high
                     } else {
                         result
@@ -278,6 +289,29 @@ macro_rules! float_sampler {
                 // usize can address only a prefix of a large split.
                 fn selection_len(intervals: &IntervalCollection) -> usize {
                     usize::try_from(intervals.count).unwrap_or(usize::MAX)
+                }
+
+                #[test]
+                fn outer_interval_respects_direction_and_open_end() -> Result<(), rand::distr::uniform::Error> {
+                    let tiny = $typ::from_bits(1);
+                    let max = $typ::MAX;
+                    for low in [42., -tiny] {
+                        let down = FloatUniform::new($wrapper(low), $wrapper(max))?;
+                        let descending = split_interval([low, max]);
+                        let [left, _] = descending.get(descending.count - 1);
+                        assert!(left < low && descending.step < 0.);
+                        assert_eq!(down.finish(descending, left).0, low);
+
+                        let high = -low;
+                        let up = FloatUniform::new($wrapper(-max), $wrapper(high))?;
+                        let closed = FloatUniform::new_inclusive($wrapper(-max), $wrapper(high))?;
+                        let ascending = split_interval([-max, high]);
+                        let [_, right] = ascending.get(ascending.count - 1);
+                        assert!(high < right && ascending.step > 0.);
+                        assert_eq!(up.finish(ascending, right).0, next_down(high));
+                        assert_eq!(closed.finish(ascending, right).0, high);
+                    }
+                    Ok(())
                 }
 
                 #[test]

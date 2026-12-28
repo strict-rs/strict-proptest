@@ -11,13 +11,68 @@ extern crate compiletest_rs as ct;
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::env;
+use std::fmt;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-struct CargoArtifacts {
+enum FingerprintFailure {
+    Read(io::Error),
+    Json(String, serde_json::Error),
+    Fields(Value),
+    Features(Value, serde_json::Error),
+    Dependencies(Value, serde_json::Error),
+}
+
+impl fmt::Debug for FingerprintFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read(source) => {
+                write!(f, "cannot read fingerprint: {source}")
+            }
+            Self::Json(text, source) => {
+                write!(f, "invalid fingerprint {text:?}: {source}")
+            }
+            Self::Fields(value) => {
+                write!(f, "invalid fingerprint fields: {value}")
+            }
+            Self::Features(value, source) => {
+                write!(f, "invalid features in {value}: {source}")
+            }
+            Self::Dependencies(value, source) => {
+                write!(f, "invalid dependencies in {value}: {source}")
+            }
+        }
+    }
+}
+
+enum SelectionFailure {
+    Fingerprint(PathBuf, FingerprintFailure),
+    MissingDependency(String),
+    NoArtifact(String),
+}
+
+impl fmt::Debug for SelectionFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Fingerprint(path, source) => {
+                write!(f, "{}: {source:?}", path.display())
+            }
+            Self::MissingDependency(name) => {
+                write!(f, "no direct dependency named {name}")
+            }
+            Self::NoArtifact(name) => {
+                write!(f, "no matching artifact for {name}")
+            }
+        }
+    }
+}
+
+struct CargoArtifacts<'a> {
     layout: CargoLayout,
     dependency_dirs: Vec<PathBuf>,
     current_fingerprint: CargoFingerprint,
+    failed_units: &'a mut Vec<SelectionFailure>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -89,15 +144,33 @@ struct CargoFingerprint {
 }
 
 impl CargoFingerprint {
-    fn parse(json: &str) -> Self {
-        let json = serde_json::from_str(json).expect("Cargo fingerprint JSON");
-        Self {
-            rustc: json_u64(&json, "rustc"),
-            config: json_u64(&json, "config"),
-            features: parse_feature_set(json_str(&json, "features")),
-            dependencies: serde_json::from_value(json["deps"].clone())
-                .expect("Cargo fingerprint dependencies"),
-        }
+    fn read(path: PathBuf) -> Result<Self, SelectionFailure> {
+        read_fingerprint(&path)
+            .and_then(|text| Self::parse(&text))
+            .map_err(|source| SelectionFailure::Fingerprint(path, source))
+    }
+
+    fn parse(json: &str) -> Result<Self, FingerprintFailure> {
+        let value: Value = serde_json::from_str(json)
+            .map_err(|err| FingerprintFailure::Json(json.to_owned(), err))?;
+        let (Some(rustc), Some(config), Some(features), Some(deps)) = (
+            value.get("rustc").and_then(Value::as_u64),
+            value.get("config").and_then(Value::as_u64),
+            value.get("features").and_then(Value::as_str),
+            value.get("deps"),
+        ) else {
+            return Err(FingerprintFailure::Fields(value));
+        };
+        let features = serde_json::from_str(features)
+            .map_err(|err| FingerprintFailure::Features(value.clone(), err))?;
+        let dependencies = serde_json::from_value(deps.clone())
+            .map_err(|err| FingerprintFailure::Dependencies(value, err))?;
+        Ok(Self {
+            rustc,
+            config,
+            features,
+            dependencies,
+        })
     }
 
     fn dependency_fingerprint(&self, library: &str) -> Option<String> {
@@ -123,8 +196,14 @@ impl CargoFingerprint {
     }
 }
 
-impl CargoArtifacts {
-    fn current() -> Self {
+fn read_fingerprint(path: &Path) -> Result<String, FingerprintFailure> {
+    fs::read_to_string(path).map_err(FingerprintFailure::Read)
+}
+
+impl<'a> CargoArtifacts<'a> {
+    fn current(
+        failed_units: &'a mut Vec<SelectionFailure>,
+    ) -> Result<Self, SelectionFailure> {
         let current_exe = env::current_exe().expect("current test binary path");
         let layout = CargoLayout::from_executable(&current_exe)
             .expect("shared or isolated Cargo test output");
@@ -140,31 +219,29 @@ impl CargoArtifacts {
             exe_hash,
             "test-integration-test-compiletest.json",
         );
-        let test_fingerprint = fs::read_to_string(&test_fingerprint)
-            .expect("compiletest fingerprint");
-
-        Self {
+        Ok(Self {
             dependency_dirs: layout.dependency_dirs(),
             layout,
-            current_fingerprint: CargoFingerprint::parse(&test_fingerprint),
-        }
+            current_fingerprint: CargoFingerprint::read(test_fingerprint)?,
+            failed_units,
+        })
     }
 
     fn extern_arg(
-        &self,
+        &mut self,
         package: &str,
         lib_name: &str,
         file_prefix: &str,
         extension: &str,
         required_features: &[&str],
-    ) -> String {
+    ) -> Result<String, SelectionFailure> {
         let path = self.resolve_artifact(
             package,
             lib_name,
             file_prefix,
             extension,
             required_features,
-        );
+        )?;
         let mut flags = format!("--extern {}={}", lib_name, path_to_str(&path));
         // With split metadata, the rlib contains only a metadata stub.
         let metadata = path.with_extension("rmeta");
@@ -174,49 +251,57 @@ impl CargoArtifacts {
                 path_to_str(&metadata)
             ));
         }
-        flags
+        Ok(flags)
     }
 
     fn resolve_artifact(
-        &self,
+        &mut self,
         package: &str,
         lib_name: &str,
         file_prefix: &str,
         extension: &str,
         required_features: &[&str],
-    ) -> PathBuf {
+    ) -> Result<PathBuf, SelectionFailure> {
         let expected = self
             .current_fingerprint
             .dependency_fingerprint(lib_name)
-            .unwrap_or_else(|| panic!("no direct dependency named {lib_name}"));
-        self.dependency_dirs
-            .iter()
-            .flat_map(|dir| entries(dir))
-            .find_map(|artifact| {
-                let hash = artifact_hash(&artifact, file_prefix, extension)?;
-                let unit = self.layout.fingerprint(
-                    package,
-                    hash,
-                    &format!("lib-{lib_name}"),
-                );
-                if fs::read_to_string(&unit).ok()? != expected {
-                    return None;
+            .ok_or_else(|| {
+                SelectionFailure::MissingDependency(lib_name.to_owned())
+            })?;
+        for artifact in self.dependency_dirs.iter().flat_map(|dir| entries(dir))
+        {
+            let Some(hash) = artifact_hash(&artifact, file_prefix, extension)
+            else {
+                continue;
+            };
+            let unit = self.layout.fingerprint(
+                package,
+                hash,
+                &format!("lib-{lib_name}"),
+            );
+            match read_fingerprint(&unit) {
+                Ok(identity) if identity != expected => continue,
+                Err(source) => {
+                    self.failed_units
+                        .push(SelectionFailure::Fingerprint(unit, source));
+                    continue;
                 }
-                let fingerprint =
-                    fs::read_to_string(unit.with_extension("json")).ok()?;
-                self.matches_current_build(&fingerprint, required_features)
-                    .then_some(artifact)
-            })
-            .unwrap_or_else(|| panic!("no artifact found for {}", lib_name))
-    }
-
-    fn matches_current_build(
-        &self,
-        fingerprint: &str,
-        required_features: &[&str],
-    ) -> bool {
-        CargoFingerprint::parse(fingerprint)
-            .matches_current_build(&self.current_fingerprint, required_features)
+                Ok(_) => {}
+            }
+            match CargoFingerprint::read(unit.with_extension("json")) {
+                Ok(candidate)
+                    if candidate.matches_current_build(
+                        &self.current_fingerprint,
+                        required_features,
+                    ) =>
+                {
+                    return Ok(artifact);
+                }
+                Ok(_) => {}
+                Err(source) => self.failed_units.push(source),
+            }
+        }
+        Err(SelectionFailure::NoArtifact(lib_name.to_owned()))
     }
 }
 
@@ -233,25 +318,6 @@ fn artifact_hash<'a>(
     file_name.strip_suffix(&format!(".{}", extension))
 }
 
-fn json_u64(json: &Value, field: &str) -> u64 {
-    json.get(field).and_then(Value::as_u64).unwrap_or_else(|| {
-        panic!("missing numeric `{}` in Cargo fingerprint", field)
-    })
-}
-
-fn json_str<'a>(json: &'a Value, field: &str) -> &'a str {
-    json.get(field).and_then(Value::as_str).unwrap_or_else(|| {
-        panic!("missing string `{}` in Cargo fingerprint", field)
-    })
-}
-
-fn parse_feature_set(features: &str) -> BTreeSet<String> {
-    serde_json::from_str::<Vec<String>>(features)
-        .expect("Cargo fingerprint feature list")
-        .into_iter()
-        .collect()
-}
-
 fn path_to_str(path: &Path) -> &str {
     let path = path.to_str().expect("artifact path is valid UTF-8");
     assert!(
@@ -262,22 +328,24 @@ fn path_to_str(path: &Path) -> &str {
     path
 }
 
-fn rustc_flags() -> String {
-    let cargo = CargoArtifacts::current();
+fn rustc_flags(
+    failed_units: &mut Vec<SelectionFailure>,
+) -> Result<String, SelectionFailure> {
+    let mut cargo = CargoArtifacts::current(failed_units)?;
     let proptest = cargo.extern_arg(
         "proptest",
         "proptest",
         "libproptest-",
         "rlib",
         &["bit-set", "default", "fork", "std", "timeout"],
-    );
+    )?;
     let proptest_derive = cargo.extern_arg(
         "proptest-derive",
         "proptest_derive",
         &format!("{}proptest_derive-", env::consts::DLL_PREFIX),
         env::consts::DLL_EXTENSION,
         &[],
-    );
+    )?;
 
     let search = cargo
         .dependency_dirs
@@ -285,16 +353,18 @@ fn rustc_flags() -> String {
         .map(|dir| format!("-L dependency={}", path_to_str(dir)))
         .collect::<Vec<_>>()
         .join(" ");
-    format!("{search} {proptest} {proptest_derive} --edition=2024")
+    Ok(format!(
+        "{search} {proptest} {proptest_derive} --edition=2024"
+    ))
 }
 
-fn run_mode(src: &'static str, mode: &'static str) {
+fn run_mode(src: &'static str, mode: &'static str, flags: String) {
     let mut config = ct::Config {
         mode: mode.parse().expect("invalid mode"),
         rustc_path: env::var_os("RUSTC")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("rustc")),
-        target_rustcflags: Some(rustc_flags()),
+        target_rustcflags: Some(flags),
         src_base: Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests")
             .join(src),
@@ -308,15 +378,41 @@ fn run_mode(src: &'static str, mode: &'static str) {
 }
 
 #[test]
-fn compile_test() {
-    run_mode("compile-fail", "compile-fail");
+fn compile_test() -> Result<(), (Vec<SelectionFailure>, SelectionFailure)> {
+    let mut failed_units = Vec::new();
+    let flags = match rustc_flags(&mut failed_units) {
+        Ok(flags) => flags,
+        Err(err) => return Err((failed_units, err)),
+    };
+    run_mode("compile-fail", "compile-fail", flags);
+    Ok(())
 }
 
 #[test]
-fn fingerprint_parsing_uses_typed_fields() {
+fn unreadable_and_invalid_fingerprints_keep_their_causes() {
+    let missing = PathBuf::from("tests/compiletest.rs/no-fingerprint");
+    assert!(matches!(CargoFingerprint::read(missing.clone()),
+        Err(SelectionFailure::Fingerprint(path, FingerprintFailure::Read(source)))
+            if path == missing && matches!(source.kind(), io::ErrorKind::NotADirectory | io::ErrorKind::NotFound)));
+    assert!(matches!(CargoFingerprint::parse("{"),
+        Err(FingerprintFailure::Json(text, err)) if text == "{" && err.is_eof()));
+    assert!(matches!(CargoFingerprint::parse("{}"),
+        Err(FingerprintFailure::Fields(value)) if value.is_object()));
+    assert!(
+        matches!(CargoFingerprint::parse(r#"{"rustc":1,"config":2,"features":"[","deps":[]}"#),
+        Err(FingerprintFailure::Features(value, err)) if value.get("features").and_then(Value::as_str) == Some("[") && err.is_eof())
+    );
+    assert!(
+        matches!(CargoFingerprint::parse(r#"{"rustc":1,"config":2,"features":"[]","deps":[0]}"#),
+        Err(FingerprintFailure::Dependencies(value, err)) if value.get("deps").and_then(|deps| deps.get(0)).and_then(Value::as_u64) == Some(0) && err.is_data())
+    );
+}
+
+#[test]
+fn fingerprint_parsing_uses_typed_fields() -> Result<(), FingerprintFailure> {
     let fingerprint = CargoFingerprint::parse(
         r#"{"rustc":17,"config":23,"features":"[\"default\", \"std\"]","deps":[[7,"proptest",false,258]]}"#,
-    );
+    )?;
 
     assert_eq!(17, fingerprint.rustc);
     assert_eq!(23, fingerprint.config);
@@ -327,19 +423,22 @@ fn fingerprint_parsing_uses_typed_fields() {
         Some("0201000000000000")
     );
     assert_eq!(fingerprint.dependency_fingerprint("proptest_derive"), None);
+    Ok(())
 }
 
 #[test]
-fn fingerprint_feature_matching_uses_exact_tokens() {
+fn fingerprint_feature_matching_uses_exact_tokens()
+-> Result<(), FingerprintFailure> {
     let current = CargoFingerprint::parse(
         r#"{"rustc":1,"config":2,"features":"[]","deps":[]}"#,
-    );
+    )?;
     let candidate = CargoFingerprint::parse(
         r#"{"rustc":1,"config":2,"features":"[\"default-code-coverage\", \"std\"]","deps":[]}"#,
-    );
+    )?;
 
     assert!(candidate.matches_current_build(&current, &["std"]));
     assert!(!candidate.matches_current_build(&current, &["default"]));
+    Ok(())
 }
 
 #[test]
